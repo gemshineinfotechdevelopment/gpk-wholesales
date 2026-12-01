@@ -80,22 +80,6 @@ export const getPerformas = async (req: Request, res: Response, next: NextFuncti
       }
     }
 
-    // Regular admin can only see admin-created performas OR customer online orders approved by superadmin
-    if (userRole === 'admin') {
-      const adminVisibilityCond = [
-        { createdBy: { $ne: 'Customer Order' }, notes: { $not: /Customer Online Order/i } },
-        { isApproved: true, approvedForAdmin: true },
-      ];
-      if (filter.$and) {
-        filter.$and.push({ $or: adminVisibilityCond });
-      } else if (filter.$or) {
-        filter.$and = [{ $or: filter.$or }, { $or: adminVisibilityCond }];
-        delete filter.$or;
-      } else {
-        filter.$or = adminVisibilityCond;
-      }
-    }
-
     if (startDate || endDate) {
       filter.date = {};
       if (startDate) filter.date.$gte = String(startDate);

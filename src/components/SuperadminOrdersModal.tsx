@@ -28,7 +28,6 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
-import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
@@ -128,30 +127,6 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
     } catch (err) {
       console.error('Failed to update status:', err);
       alert('Failed to update order status');
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const handleToggleAdminApproval = async (orderId: string, approved: boolean) => {
-    try {
-      setUpdatingId(orderId);
-      await OrdersApi.updateApproval(orderId, approved);
-      setOrders((prev) =>
-        prev.map((o) =>
-          o._id === orderId || o.id === orderId
-            ? { ...o, approvedForAdmin: approved, isApproved: approved }
-            : o
-        )
-      );
-      if (selectedOrder && (selectedOrder._id === orderId || selectedOrder.id === orderId)) {
-        setSelectedOrder((prev) =>
-          prev ? { ...prev, approvedForAdmin: approved, isApproved: approved } : null
-        );
-      }
-    } catch (err) {
-      console.error('Failed to update admin approval:', err);
-      alert('Failed to update admin view approval');
     } finally {
       setUpdatingId(null);
     }
@@ -402,13 +377,10 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
                   <TableCell align="right" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '11px', py: 1.2, width: '11%' }}>
                     TOTAL VALUE (₹)
                   </TableCell>
-                  <TableCell align="center" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '11px', py: 1.2, width: '13%' }}>
+                  <TableCell align="center" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '11px', py: 1.2, width: '14%' }}>
                     STATUS
                   </TableCell>
-                  <TableCell align="center" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '11px', py: 1.2, width: '11%' }}>
-                    ADMIN ACCESS
-                  </TableCell>
-                  <TableCell align="center" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '11px', py: 1.2, width: '8%' }}>
+                  <TableCell align="center" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '11px', py: 1.2, width: '10%' }}>
                     ACTIONS
                   </TableCell>
                 </TableRow>
@@ -417,7 +389,7 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                       <CircularProgress size={30} sx={{ color: '#1D4ED8' }} />
                       <Typography sx={{ mt: 1, fontSize: '13px', color: '#64748B' }}>
                         Loading customer orders...
@@ -426,7 +398,7 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
                   </TableRow>
                 ) : filteredOrders.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} align="center" sx={{ py: 6, color: '#64748B' }}>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6, color: '#64748B' }}>
                       <Typography sx={{ fontSize: '14px', fontWeight: 600 }}>
                         No customer orders found.
                       </Typography>
@@ -515,74 +487,6 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
                           <MenuItem value="COMPLETED">COMPLETED</MenuItem>
                           <MenuItem value="REJECTED">REJECTED</MenuItem>
                         </Select>
-                      </TableCell>
-                      <TableCell align="center">
-                        {isSuperAdmin ? (
-                          o.approvedForAdmin ? (
-                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.3 }}>
-                              <Chip
-                                label="✓ Admin Can View"
-                                size="small"
-                                sx={{
-                                  backgroundColor: '#DCFCE7',
-                                  color: '#166534',
-                                  fontWeight: 800,
-                                  fontSize: '10px',
-                                  border: '1px solid #86EFAC',
-                                }}
-                              />
-                              <Button
-                                size="small"
-                                variant="text"
-                                disabled={updatingId === (o._id || o.id)}
-                                onClick={() => handleToggleAdminApproval(o._id || o.id || '', false)}
-                                sx={{
-                                  fontSize: '9.5px',
-                                  color: '#EF4444',
-                                  p: 0,
-                                  textTransform: 'none',
-                                  minWidth: 'auto',
-                                  '&:hover': { background: 'transparent', textDecoration: 'underline' },
-                                }}
-                              >
-                                Revoke
-                              </Button>
-                            </Box>
-                          ) : (
-                            <Button
-                              size="small"
-                              variant="contained"
-                              disableElevation
-                              disabled={updatingId === (o._id || o.id)}
-                              onClick={() => handleToggleAdminApproval(o._id || o.id || '', true)}
-                              sx={{
-                                backgroundColor: '#16A34A !important',
-                                color: '#FFFFFF',
-                                fontWeight: 800,
-                                fontSize: '10.5px',
-                                textTransform: 'none',
-                                py: 0.3,
-                                px: 1,
-                                borderRadius: '5px',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              Approve for Admin
-                            </Button>
-                          )
-                        ) : (
-                          <Chip
-                            label="✓ Approved"
-                            size="small"
-                            sx={{
-                              backgroundColor: '#F0FDF4',
-                              color: '#166534',
-                              fontWeight: 800,
-                              fontSize: '10px',
-                              border: '1px solid #BBF7D0',
-                            }}
-                          />
-                        )}
                       </TableCell>
                       <TableCell align="center">
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.8 }}>
@@ -710,19 +614,6 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
                   </Typography>
                   <Box sx={{ mt: 0.5, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
                     {getStatusChip(selectedOrder.status)}
-                    {selectedOrder.approvedForAdmin ? (
-                      <Chip
-                        label="✓ Approved for Admin View"
-                        size="small"
-                        sx={{ backgroundColor: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: '10.5px', border: '1px solid #86EFAC' }}
-                      />
-                    ) : (
-                      <Chip
-                        label="Super Admin Only"
-                        size="small"
-                        sx={{ backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: 800, fontSize: '10.5px', border: '1px solid #FDE68A' }}
-                      />
-                    )}
                   </Box>
                   {selectedOrder.performaNumber && (
                     <Typography sx={{ fontSize: '12px', color: '#1D4ED8', fontWeight: 800, mt: 0.5 }}>
@@ -911,56 +802,6 @@ export const SuperadminOrdersModal: FC<SuperadminOrdersModalProps> = ({ open, on
 
         <DialogActions sx={{ p: 2, backgroundColor: '#F8FAFC', borderTop: '1px solid #E2E8F0', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-            {/* Super Admin Approval Toggle */}
-            {isSuperAdmin && selectedOrder && (
-              selectedOrder.approvedForAdmin ? (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Chip
-                    label="✓ Approved for Admin View"
-                    size="small"
-                    sx={{ backgroundColor: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: '11px', border: '1.5px solid #16A34A' }}
-                  />
-                  <Button
-                    variant="outlined"
-                    color="error"
-                    size="small"
-                    disabled={updatingId === (selectedOrder._id || selectedOrder.id)}
-                    onClick={() => handleToggleAdminApproval(selectedOrder._id || selectedOrder.id || '', false)}
-                    sx={{ fontSize: '11px', fontWeight: 700, textTransform: 'none', borderRadius: '5px' }}
-                  >
-                    Revoke Admin View
-                  </Button>
-                </Box>
-              ) : (
-                <Button
-                  variant="contained"
-                  disableElevation
-                  disabled={updatingId === (selectedOrder._id || selectedOrder.id)}
-                  onClick={() => handleToggleAdminApproval(selectedOrder._id || selectedOrder.id || '', true)}
-                  startIcon={<CheckCircleOutlineRoundedIcon sx={{ fontSize: 16 }} />}
-                  sx={{
-                    backgroundColor: '#16A34A !important',
-                    color: '#FFFFFF',
-                    fontWeight: 800,
-                    fontSize: '12px',
-                    textTransform: 'none',
-                    borderRadius: '6px',
-                    px: 2,
-                  }}
-                >
-                  ✓ Approve for Admin to View
-                </Button>
-              )
-            )}
-
-            {!isSuperAdmin && (
-              <Chip
-                label="✓ Approved by Super Admin"
-                size="small"
-                sx={{ backgroundColor: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: '11px', border: '1px solid #86EFAC' }}
-              />
-            )}
-
             {/* Status Follow-up Dropdown for Both Superadmin & Admin */}
             {selectedOrder && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

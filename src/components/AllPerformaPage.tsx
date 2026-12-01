@@ -833,7 +833,6 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                 ...row,
                 orderStatus: newStatus,
                 status: nextPfStatus,
-                ...(newStatus === 'REJECTED' ? { approvedForAdmin: false, isApproved: false } : {}),
               }
               : row
           )

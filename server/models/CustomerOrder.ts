@@ -71,8 +71,8 @@ const CustomerOrderSchema: Schema = new Schema(
     notes: { type: String, trim: true, default: '' },
     performaId: { type: String, trim: true, default: '' },
     performaNumber: { type: String, trim: true, default: '' },
-    isApproved: { type: Boolean, default: false, index: true },
-    approvedForAdmin: { type: Boolean, default: false, index: true },
+    isApproved: { type: Boolean, default: true, index: true },
+    approvedForAdmin: { type: Boolean, default: true, index: true },
   },
   { timestamps: true }
 );

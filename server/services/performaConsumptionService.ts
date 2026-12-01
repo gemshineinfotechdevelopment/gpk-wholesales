@@ -1031,10 +1031,9 @@ export const calculatePendingCasesData = async (options?: {
 }): Promise<PendingCasesData> => {
   const { customerName, companyName, search } = options || {};
 
-  // Fetch all non-cancelled, approved performas
+  // Fetch all non-cancelled performas
   const filter: any = {
     status: { $nin: ['CANCELLED', 'cancelled'] },
-    isApproved: { $ne: false },
   };
 
   if (customerName && typeof customerName === 'string' && customerName.trim() !== '' && customerName.toLowerCase() !== 'all') {

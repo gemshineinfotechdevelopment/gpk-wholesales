@@ -37,11 +37,6 @@ export const getOrders = async (req: Request, res: Response, next: NextFunction)
       filter.status = status.toUpperCase();
     }
 
-    // Regular admin should ONLY see orders approved by Super Admin
-    if (userRole === 'admin') {
-      filter.approvedForAdmin = true;
-    }
-
     const orders = await CustomerOrder.find(filter).sort({ createdAt: -1 }).lean();
     res.status(200).json({ success: true, count: orders.length, data: orders });
   } catch (error) {
@@ -144,8 +139,8 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
       totalCases: calculatedTotalCases,
       totalAmount: Number(calculatedTotalAmount.toFixed(2)),
       status: 'PENDING',
-      isApproved: false,
-      approvedForAdmin: false,
+      isApproved: true,
+      approvedForAdmin: true,
       date: finalDate,
       notes: notes || `Online Order submitted by ${finalCustomerName}`,
     });
@@ -216,8 +211,8 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
         totalUsedAmount: 0,
         totalRemainingAmount: Number(calculatedTotalAmount.toFixed(2)),
         status: 'ACTIVE',
-        isApproved: false,
-        approvedForAdmin: false,
+        isApproved: true,
+        approvedForAdmin: true,
         date: finalDate,
         notes: `Customer Online Order #${orderNumber}`,
         createdBy: 'Customer Order',
@@ -275,8 +270,6 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
 
       const updateFields: any = { orderStatus: status };
       if (isRejectedStatus) {
-        updateFields.isApproved = false;
-        updateFields.approvedForAdmin = false;
         updateFields.status = 'CANCELLED';
       } else if (performaFallback.status === 'CANCELLED') {
         updateFields.status = 'ACTIVE';
@@ -287,25 +280,15 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
     }
 
     order.status = status;
-    if (isRejectedStatus) {
-      order.approvedForAdmin = false;
-      order.isApproved = false;
-    }
     await order.save();
 
-    // Sync approval state and order status to linked performa
+    // Sync order status to linked performa
     const pfQuery = order.performaId ? { _id: order.performaId } : (order.performaNumber ? { performaNumber: order.performaNumber } : null);
     if (pfQuery) {
       const updateFields: any = { orderStatus: status };
       if (isRejectedStatus) {
-        updateFields.isApproved = false;
-        updateFields.approvedForAdmin = false;
         updateFields.status = 'CANCELLED';
       } else {
-        if (order.approvedForAdmin) {
-          updateFields.isApproved = true;
-          updateFields.approvedForAdmin = true;
-        }
         await Performa.findOneAndUpdate(
           { ...pfQuery, status: 'CANCELLED' },
           { status: 'ACTIVE' }
