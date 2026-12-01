@@ -44,6 +44,8 @@ import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import { exportRowsToExcel } from '../utils/excelUtils';
 import {
   CustomersApi,
   CompaniesApi,
@@ -51,6 +53,8 @@ import {
   ParticularsApi,
   AccountsApi,
   PerformasApi,
+  SettingsApi,
+  getStoredTaxBasePerCase,
 } from '../services/api';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
@@ -491,6 +495,32 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     products: [],
   });
   const [editBillLoading, setEditBillLoading] = useState(false);
+  const [taxBasePerCase, setTaxBasePerCase] = useState<number>(() => getStoredTaxBasePerCase());
+
+  useEffect(() => {
+    const syncSetting = () => {
+      SettingsApi.get()
+        .then((res: any) => {
+          const s = res?.data ?? res;
+          if (typeof s?.taxBasePerCase === 'number' && s.taxBasePerCase >= 0) {
+            setTaxBasePerCase(s.taxBasePerCase);
+            localStorage.setItem('gpk_tax_base_per_case', String(s.taxBasePerCase));
+          }
+        })
+        .catch(() => {});
+    };
+    syncSetting();
+    const onUpdated = (e: any) => {
+      const nextVal = e?.detail?.taxBasePerCase;
+      if (typeof nextVal === 'number' && nextVal >= 0) {
+        setTaxBasePerCase(nextVal);
+      } else {
+        setTaxBasePerCase(getStoredTaxBasePerCase());
+      }
+    };
+    window.addEventListener('gpk-settings-updated', onUpdated);
+    return () => window.removeEventListener('gpk-settings-updated', onUpdated);
+  }, []);
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
     open: false,
     message: '',
@@ -1088,7 +1118,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     return num;
   }, [packing, subtotalAmount, discountVal]);
 
-  // Tax Calculation (Formula: 2500 * totalCases * 18% or specified %)
+  // Tax Calculation (Formula: taxBasePerCase * totalCases * 18% or specified %)
   const taxVal = useMemo(() => {
     if (!tax) return 0;
     const cleanTax = String(tax).trim();
@@ -1097,10 +1127,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     if (num <= 0) return 0;
     const totalCases = productRows.reduce((acc, row) => acc + (parseFloat(row.quantity) || 0), 0);
     if (cleanTax.endsWith('%') || num <= 100) {
-      return Number(((2500 * totalCases * num) / 100).toFixed(2));
+      return Number(((taxBasePerCase * totalCases * num) / 100).toFixed(2));
     }
     return num;
-  }, [tax, productRows]);
+  }, [tax, productRows, taxBasePerCase]);
 
   // Final Net Total Amount
   const finalTotalAmount = useMemo(() => {
@@ -1138,6 +1168,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
           packing: packing || '0',
           billNo: billNo.trim(),
           tax: tax || '0',
+          taxBasePerCase,
           amount: subtotalAmount.toFixed(2),
           total: finalTotalAmount,
           date: date,
@@ -1198,6 +1229,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         packing: packing || '0',
         billNo: billNo.trim(),
         tax: tax || '0',
+        taxBasePerCase,
         amount: subtotalAmount.toFixed(2),
         total: finalTotalAmount,
         date: date,
@@ -1236,6 +1268,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         discount: discount || '0',
         packing: packing || '0',
         tax: tax || '0',
+        taxBasePerCase,
         total: finalTotalAmount,
         performaNumber: performaSummary?.masterPerforma?.performaNumber || created?.performaNumber,
       };
@@ -1392,6 +1425,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       discount: billData.discount !== undefined && billData.discount !== null ? String(billData.discount) : '0',
       packing: billData.packing !== undefined && billData.packing !== null ? String(billData.packing) : '0',
       tax: billData.tax !== undefined && billData.tax !== null ? String(billData.tax) : '0',
+      taxBasePerCase: billData.taxBasePerCase,
       total: billData.total || billData.amount || '0.00',
       pdfData: billData.pdfData || '',
       pdfUrl: billData.pdfUrl || '',
@@ -1611,10 +1645,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     if (tNum <= 0) return 0;
     if (tStr.includes('%') || tNum <= 100) {
       const totalCases = (editBillForm.products || []).reduce((sum, p) => sum + (parseFloat(p.quantity) || 0), 0);
-      return Number(((2500 * totalCases * tNum) / 100).toFixed(2));
+      return Number(((taxBasePerCase * totalCases * tNum) / 100).toFixed(2));
     }
     return tNum;
-  }, [editBillForm.tax, editBillForm.products]);
+  }, [editBillForm.tax, editBillForm.products, taxBasePerCase]);
 
   const editFinalTotal = useMemo(() => {
     const net = Math.max(0, editSubtotal - editDiscountVal + editPackingVal + editTaxVal);
@@ -3733,6 +3767,54 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     )}
                   />
                 )}
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    const rows = accountDetails.map((row: any, idx: number) => {
+                      const depositAcc =
+                        row.type === 'BILL'
+                          ? '-'
+                          : row.depositAccount ||
+                            (row.notes && row.notes.includes('to A/C:') ? row.notes.split('to A/C:')[1].trim() : '-');
+                      return {
+                        'S.No': idx + 1,
+                        'Date': row.date || '-',
+                        'Bill / Ref No': row.billNo ? (String(row.billNo).startsWith('#') ? row.billNo : `#${row.billNo}`) : '-',
+                        'Customer Name': row.customerName || filterCustomer || '-',
+                        'Type / Payment Mode': row.type === 'BILL' ? 'Bill / Particular' : row.paymentMode || 'Credit Received',
+                        'Deposit Account': depositAcc,
+                        'Bank Name': row.type === 'BILL' ? '-' : row.bankName || '-',
+                        'Debit': row.debit || '-',
+                        'Credit': row.credit || '-',
+                        'Balance': row.balance || '-',
+                      };
+                    });
+                    const safeCust =
+                      filterCustomer && filterCustomer !== 'ALL'
+                        ? filterCustomer.replace(/\s+/g, '_')
+                        : 'All_Customers';
+                    exportRowsToExcel(rows, 'Account Details', `Account_Details_${safeCust}`);
+                  }}
+                  startIcon={<FileDownloadRoundedIcon sx={{ fontSize: '18px !important' }} />}
+                  sx={{
+                    backgroundColor: '#FFFFFF',
+                    color: '#0F766E',
+                    borderColor: '#99F6E4',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    textTransform: 'none',
+                    px: 1.8,
+                    py: 0.7,
+                    borderRadius: '6px',
+                    lineHeight: 1.2,
+                    '&:hover': {
+                      backgroundColor: '#F0FDFA',
+                      borderColor: '#0F766E',
+                    },
+                  }}
+                >
+                  Export as Excel
+                </Button>
                 <Button
                   variant="contained"
                   disableElevation

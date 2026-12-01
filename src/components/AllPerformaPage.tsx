@@ -45,7 +45,9 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import ModeEditOutlineRoundedIcon from '@mui/icons-material/ModeEditOutlineRounded';
 import ShoppingBagRoundedIcon from '@mui/icons-material/ShoppingBagRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
-import { PerformasApi, CustomersApi, CompaniesApi, ProductsApi, OrdersApi } from '../services/api';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import { PerformasApi, CustomersApi, CompaniesApi, ProductsApi, OrdersApi, getStoredTaxBasePerCase } from '../services/api';
+import { exportRowsToExcel } from '../utils/excelUtils';
 import { PerformaPrintModal } from './PerformaPrintModal';
 import { SuperadminOrdersModal } from './SuperadminOrdersModal';
 import type { PerformaPrintData } from './PerformaPrintTemplate';
@@ -114,6 +116,7 @@ interface EditProductItem {
 
 interface AllPerformaPageProps {
   onAddNewPerforma?: () => void;
+  onEditPerforma?: (performa: any) => void;
   onSelectCustomerForBill?: (customerName: string, subTab?: any) => void;
   customerFilter?: string;
   userRole?: 'superadmin' | 'admin' | 'user';
@@ -121,6 +124,7 @@ interface AllPerformaPageProps {
 
 export const AllPerformaPage: FC<AllPerformaPageProps> = ({
   onAddNewPerforma,
+  onEditPerforma,
   onSelectCustomerForBill,
   customerFilter,
   userRole = 'superadmin',
@@ -156,6 +160,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
   // Customer Orders Modal & Counter State
   const [customerOrdersOpen, setCustomerOrdersOpen] = useState<boolean>(false);
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
   const fetchPendingOrdersCount = () => {
     if (userRole !== 'user') {
@@ -164,7 +169,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
           const pending = (orders || []).filter((o: any) => o.status === 'PENDING').length;
           setPendingOrdersCount(pending);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   };
 
@@ -663,7 +668,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
     const num = parseFloat(cleanTax.replace(/[^0-9.]/g, '')) || 0;
     if (num <= 0) return 0;
     if (cleanTax.endsWith('%') || num <= 100) {
-      return Number(((2500 * editTotalCases * num) / 100).toFixed(2));
+      return Number(((getStoredTaxBasePerCase() * editTotalCases * num) / 100).toFixed(2));
     }
     return num;
   }, [editTax, editTotalCases]);
@@ -773,18 +778,101 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
     }
   };
 
-  const getStatusChip = (status: string) => {
-    switch (status) {
-      case 'ACTIVE':
-        return <Chip label="ACTIVE" size="small" sx={{ backgroundColor: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: '11px' }} />;
-      case 'PARTIALLY_USED':
-        return <Chip label="PARTIAL" size="small" sx={{ backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: 800, fontSize: '11px' }} />;
+  const isCustomerOrderPerforma = (p: any) =>
+    p?.createdBy === 'Customer Order' ||
+    (p?.notes && /Customer Online Order/i.test(p.notes));
+
+  const getOrderStatusChip = (orderStatus?: string) => {
+    const s = (orderStatus || 'PENDING').toUpperCase();
+    switch (s) {
+      case 'PENDING':
+        return <Chip label="ORDER PLACED" size="small" sx={{ backgroundColor: '#DCFCE7', color: '#15803D', fontWeight: 800, fontSize: '11px', border: '1.5px solid #16A34A' }} />;
+      case 'SEEN':
+        return <Chip label="SEEN" size="small" sx={{ backgroundColor: '#E0F2FE', color: '#0369A1', fontWeight: 800, fontSize: '11px', border: '1px solid #BAE6FD' }} />;
+      case 'VERIFIED':
+        return <Chip label="VERIFIED" size="small" sx={{ backgroundColor: '#F3E8FF', color: '#6B21A8', fontWeight: 800, fontSize: '11px', border: '1px solid #E9D5FF' }} />;
+      case 'SENT':
+        return <Chip label="SENT / DISPATCHED" size="small" sx={{ backgroundColor: '#DBEAFE', color: '#1D4ED8', fontWeight: 800, fontSize: '11px', border: '1px solid #BFDBFE' }} />;
       case 'COMPLETED':
-        return <Chip label="COMPLETED" size="small" sx={{ backgroundColor: '#E2E8F0', color: '#475569', fontWeight: 800, fontSize: '11px' }} />;
-      case 'CANCELLED':
-        return <Chip label="CANCELLED" size="small" sx={{ backgroundColor: '#FEE2E2', color: '#991B1B', fontWeight: 800, fontSize: '11px' }} />;
+        return <Chip label="COMPLETED" size="small" sx={{ backgroundColor: '#DCFCE7', color: '#166534', fontWeight: 800, fontSize: '11px', border: '1px solid #BBF7D0' }} />;
+      case 'REJECTED':
+        return <Chip label="REJECTED" size="small" sx={{ backgroundColor: '#FEE2E2', color: '#991B1B', fontWeight: 800, fontSize: '11px', border: '1px solid #FECACA' }} />;
       default:
-        return <Chip label={status} size="small" />;
+        return <Chip label={s} size="small" sx={{ fontWeight: 800, fontSize: '11px' }} />;
+    }
+  };
+
+  const getStatusDropdownValue = (p: any) => {
+    const raw = (p?.orderStatus || '').toUpperCase();
+    if (['PENDING', 'SEEN', 'VERIFIED', 'SENT', 'COMPLETED', 'REJECTED'].includes(raw)) {
+      return raw;
+    }
+    if (p?.status === 'CANCELLED') return 'REJECTED';
+    if (p?.status === 'COMPLETED') return 'COMPLETED';
+    return 'PENDING';
+  };
+
+  const handleInlineStatusUpdate = async (p: any, newStatus: string) => {
+    if (userRole === 'user' || !p?._id) return;
+    const isCustOrder = isCustomerOrderPerforma(p);
+    try {
+      setUpdatingStatusId(p._id);
+      if (isCustOrder) {
+        const targetOrderId = p.orderId || p._id;
+        await OrdersApi.updateStatus(targetOrderId, newStatus as any);
+        const nextPfStatus =
+          newStatus === 'REJECTED'
+            ? 'CANCELLED'
+            : p.status === 'CANCELLED'
+              ? 'ACTIVE'
+              : p.status;
+        setPerformas((prev) =>
+          prev.map((row) =>
+            row._id === p._id
+              ? {
+                ...row,
+                orderStatus: newStatus,
+                status: nextPfStatus,
+                ...(newStatus === 'REJECTED' ? { approvedForAdmin: false, isApproved: false } : {}),
+              }
+              : row
+          )
+        );
+        if (selectedPerformaForView && selectedPerformaForView._id === p._id) {
+          setSelectedPerformaForView((prev: any) =>
+            prev ? { ...prev, orderStatus: newStatus, status: nextPfStatus } : null
+          );
+        }
+        fetchPendingOrdersCount();
+        setToast({ open: true, message: `Order status updated to ${newStatus}`, severity: 'success' });
+      } else {
+        const nextPfStatus =
+          newStatus === 'REJECTED'
+            ? 'CANCELLED'
+            : p.status === 'CANCELLED'
+              ? 'ACTIVE'
+              : p.status;
+        await PerformasApi.update(p._id, {
+          orderStatus: newStatus,
+          ...(nextPfStatus !== p.status ? { status: nextPfStatus } : {}),
+        });
+        setPerformas((prev) =>
+          prev.map((row) =>
+            row._id === p._id ? { ...row, orderStatus: newStatus, status: nextPfStatus } : row
+          )
+        );
+        if (selectedPerformaForView && selectedPerformaForView._id === p._id) {
+          setSelectedPerformaForView((prev: any) =>
+            prev ? { ...prev, orderStatus: newStatus, status: nextPfStatus } : null
+          );
+        }
+        setToast({ open: true, message: `Status updated to ${newStatus}`, severity: 'success' });
+      }
+    } catch (err: any) {
+      console.error('Failed to update status:', err);
+      setToast({ open: true, message: err?.message || 'Failed to update status', severity: 'error' });
+    } finally {
+      setUpdatingStatusId(null);
     }
   };
 
@@ -833,6 +921,56 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
+          <Button
+            variant="outlined"
+            onClick={() => {
+              const statusLabels: Record<string, string> = {
+                PENDING: 'ORDER PLACED',
+                SEEN: 'SEEN',
+                VERIFIED: 'VERIFIED',
+                SENT: 'SENT / DISPATCHED',
+                COMPLETED: 'COMPLETED',
+                REJECTED: 'REJECTED',
+              };
+              const rows = performas.map((p, idx) => {
+                const performaVal = p.totalAllocatedAmount !== undefined ? p.totalAllocatedAmount : (p.performaTotalValue || 0);
+                const advAmt = Number(p.advanceAmount) > 0 ? Number(p.advanceAmount) : (Number(p.totalAdvanceReceived) > 0 ? Number(p.totalAdvanceReceived) : (Number(p.initialAdvance) || 0));
+                const balanceToPay = Math.max(0, performaVal - advAmt);
+                const stCode = getStatusDropdownValue(p);
+                return {
+                  'S.No': idx + 1,
+                  'Performa No': p.performaNumber || '',
+                  'Order Source': isCustomerOrderPerforma(p) ? 'Online Order' : 'Admin',
+                  'Date': p.date || '',
+                  'Customer Name': p.customerSnapshot?.name || '-',
+                  'Company / Brand': p.companyName || p.customerSnapshot?.companyName || '-',
+                  'Total Cases': Number(p.totalRequiredCases || p.totalCases || 0),
+                  'Performa Value (INR)': Number(performaVal),
+                  'Advance Amount (INR)': advAmt,
+                  'Balance to Pay (INR)': balanceToPay,
+                  'Status': statusLabels[stCode] || stCode,
+                };
+              });
+              exportRowsToExcel(rows, 'All Performas', 'All_Performas');
+            }}
+            startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 18 }} />}
+            sx={{
+              backgroundColor: '#FFFFFF',
+              color: '#0F766E',
+              borderColor: '#99F6E4',
+              fontWeight: 700,
+              fontSize: '13px',
+              textTransform: 'none',
+              borderRadius: '8px',
+              px: 1.8,
+              '&:hover': {
+                backgroundColor: '#F0FDFA',
+                borderColor: '#0F766E',
+              },
+            }}
+          >
+            Export as Excel
+          </Button>
           <Button
             variant="contained"
             disableElevation
@@ -1108,10 +1246,12 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
               onChange={(e) => setSelectedStatusFilter(e.target.value)}
             >
               <MenuItem value="ALL">All Statuses</MenuItem>
-              <MenuItem value="ACTIVE">ACTIVE</MenuItem>
-              <MenuItem value="PARTIALLY_USED">PARTIALLY USED</MenuItem>
+              <MenuItem value="PENDING">ORDER PLACED</MenuItem>
+              <MenuItem value="SEEN">SEEN</MenuItem>
+              <MenuItem value="VERIFIED">VERIFIED</MenuItem>
+              <MenuItem value="SENT">SENT / DISPATCHED</MenuItem>
               <MenuItem value="COMPLETED">COMPLETED</MenuItem>
-              <MenuItem value="CANCELLED">CANCELLED</MenuItem>
+              <MenuItem value="REJECTED">REJECTED</MenuItem>
             </Select>
           </FormControl>
 
@@ -1441,7 +1581,68 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                           {p.totalRequiredCases || p.totalCases || 0}
                         </Typography>
                       </TableCell>
-                      <TableCell sx={{ textAlign: 'center' }}>{getStatusChip(p.status)}</TableCell>
+                      <TableCell sx={{ textAlign: 'center' }}>
+                        {userRole === 'user' ? (
+                          getOrderStatusChip(getStatusDropdownValue(p))
+                        ) : (
+                          (() => {
+                            const currentSt = getStatusDropdownValue(p);
+                            return (
+                              <Tooltip title="Update Status">
+                                <Select
+                                  size="small"
+                                  value={currentSt}
+                                  disabled={updatingStatusId === p._id}
+                                  onChange={(e) => handleInlineStatusUpdate(p, String(e.target.value))}
+                                  sx={{
+                                    fontSize: '11.5px',
+                                    fontWeight: 800,
+                                    height: '30px',
+                                    minWidth: '140px',
+                                    borderRadius: '6px',
+                                    backgroundColor:
+                                      currentSt === 'SEEN'
+                                        ? '#E0F2FE'
+                                        : currentSt === 'VERIFIED'
+                                          ? '#F3E8FF'
+                                          : currentSt === 'SENT'
+                                            ? '#DBEAFE'
+                                            : currentSt === 'COMPLETED'
+                                              ? '#DCFCE7'
+                                              : currentSt === 'REJECTED'
+                                                ? '#FEE2E2'
+                                                : '#DCFCE7',
+                                    color:
+                                      currentSt === 'SEEN'
+                                        ? '#0369A1'
+                                        : currentSt === 'VERIFIED'
+                                          ? '#6B21A8'
+                                          : currentSt === 'SENT'
+                                            ? '#1D4ED8'
+                                            : currentSt === 'COMPLETED'
+                                              ? '#166534'
+                                              : currentSt === 'REJECTED'
+                                                ? '#991B1B'
+                                                : '#15803D',
+                                    border:
+                                      currentSt === 'PENDING'
+                                        ? '1.5px solid #16A34A'
+                                        : '1px solid #CBD5E1',
+                                    '& .MuiSelect-select': { py: 0.4, px: 1 },
+                                  }}
+                                >
+                                  <MenuItem value="PENDING">ORDER PLACED</MenuItem>
+                                  <MenuItem value="SEEN">SEEN</MenuItem>
+                                  <MenuItem value="VERIFIED">VERIFIED</MenuItem>
+                                  <MenuItem value="SENT">SENT / DISPATCHED</MenuItem>
+                                  <MenuItem value="COMPLETED">COMPLETED</MenuItem>
+                                  <MenuItem value="REJECTED">REJECTED</MenuItem>
+                                </Select>
+                              </Tooltip>
+                            );
+                          })()
+                        )}
+                      </TableCell>
                       <TableCell sx={{ textAlign: 'center' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
                           {userRole === 'user' ? (
@@ -1463,18 +1664,6 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                             </Tooltip>
                           ) : (
                             <>
-                              {onSelectCustomerForBill && p.status !== 'CANCELLED' && p.status !== 'COMPLETED' && (
-                                <Tooltip title="Create Particular Bill for this Customer">
-                                  <IconButton
-                                    size="small"
-                                    onClick={() => onSelectCustomerForBill(p.customerSnapshot?.name || '', 'Create Particular')}
-                                    sx={{ color: '#059669', backgroundColor: '#F0F9FF', '&:hover': { backgroundColor: '#BAE6FD' } }}
-                                  >
-                                    <ReceiptLongRoundedIcon sx={{ fontSize: 18 }} />
-                                  </IconButton>
-                                </Tooltip>
-                              )}
-
                               <Tooltip title="View Details">
                                 <IconButton size="small" onClick={() => handleOpenViewModal(p._id)} sx={{ color: '#1D4ED8' }}>
                                   <VisibilityRoundedIcon sx={{ fontSize: 18 }} />
@@ -1482,9 +1671,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                               </Tooltip>
 
                               {(() => {
-                                const isCustomerOrder =
-                                  p.createdBy === 'Customer Order' ||
-                                  (p.notes && /Customer Online Order/i.test(p.notes));
+                                const isCustomerOrder = isCustomerOrderPerforma(p);
                                 const canEdit = userRole === 'superadmin' || !isCustomerOrder;
                                 if (!canEdit) {
                                   return (
@@ -1509,7 +1696,13 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                                   <Tooltip title="Edit Performa">
                                     <IconButton
                                       size="small"
-                                      onClick={() => handleOpenEditModal(p)}
+                                      onClick={() => {
+                                        if (onEditPerforma) {
+                                          onEditPerforma(p);
+                                        } else {
+                                          handleOpenEditModal(p);
+                                        }
+                                      }}
                                       sx={{
                                         color: '#2563EB',
                                         backgroundColor: '#F0F9FF',
@@ -1653,7 +1846,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 0.5, pt: 0.5, borderTop: '1px solid #EEF2F6' }}>
                     <span style={{ fontSize: '12.5px', color: '#475569' }}>Current Status:</span>
-                    {getStatusChip(selectedPerformaForView.status)}
+                    {getOrderStatusChip(getStatusDropdownValue(selectedPerformaForView))}
                   </Box>
                 </Paper>
               </Box>

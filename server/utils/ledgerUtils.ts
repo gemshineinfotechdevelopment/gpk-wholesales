@@ -12,7 +12,7 @@ export const cleanNumber = (val: any): number => {
   return isNaN(num) ? 0 : num;
 };
 
-export const getParticularNetTotal = (p: any): number => {
+export const getParticularNetTotal = (p: any, defaultTaxBase = 2500): number => {
   if (!p) return 0;
   const storedTotal = cleanNumber(p.total);
 
@@ -54,7 +54,8 @@ export const getParticularNetTotal = (p: any): number => {
   const isTaxFlat = taxStr.startsWith('₹') || taxStr.toLowerCase().includes('rs');
   if (taxStr.includes('%') || (!isTaxFlat && taxNum > 0 && taxNum <= 100)) {
     const totalCases = cleanNumber(p.caseCount) || (Array.isArray(p.products) ? p.products.reduce((acc: number, item: any) => acc + cleanNumber(item.quantity), 0) : 0);
-    taxAmt = (2500 * totalCases * taxNum) / 100;
+    const taxBase = typeof p.taxBasePerCase === 'number' && p.taxBasePerCase >= 0 ? p.taxBasePerCase : defaultTaxBase;
+    taxAmt = (taxBase * totalCases * taxNum) / 100;
   } else {
     taxAmt = taxNum;
   }

@@ -1,4 +1,4 @@
-import { useState, type FC, type ChangeEvent } from 'react';
+import { useState, useEffect, type FC, type ChangeEvent } from 'react';
 import {
   Box,
   Typography,
@@ -9,19 +9,23 @@ import {
 } from '@mui/material';
 import DomainOutlinedIcon from '@mui/icons-material/DomainOutlined';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { CompaniesApi } from '../services/api';
 
 interface AddCompanyPageProps {
+  editingCompany?: any | null;
   onCancel?: () => void;
   onSubmitSuccess?: () => void;
   onNavigateCompanies?: () => void;
 }
 
 export const AddCompanyPage: FC<AddCompanyPageProps> = ({
+  editingCompany,
   onCancel,
   onSubmitSuccess,
   onNavigateCompanies,
 }) => {
+  const isEditing = Boolean(editingCompany && (editingCompany._id || editingCompany.id));
   const [formData, setFormData] = useState({
     companyName: '',
     phone: '',
@@ -29,6 +33,27 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
     registeredAddress: '',
   });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (editingCompany) {
+      setFormData({
+        companyName: editingCompany.name || '',
+        phone: editingCompany.phone || '',
+        gstNumber:
+          editingCompany.gstin && editingCompany.gstin !== 'N/A'
+            ? editingCompany.gstin
+            : '',
+        registeredAddress: editingCompany.address || '',
+      });
+    } else {
+      setFormData({
+        companyName: '',
+        phone: '',
+        gstNumber: '',
+        registeredAddress: '',
+      });
+    }
+  }, [editingCompany]);
 
   const handleChange = (field: string) => (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -47,21 +72,32 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
 
     try {
       setLoading(true);
-      await CompaniesApi.create({
-        name: formData.companyName.trim(),
-        phone: formData.phone.trim(),
-        gstin: formData.gstNumber.trim() || 'N/A',
-        address: formData.registeredAddress.trim(),
-        avatarLetter: formData.companyName.trim().charAt(0).toUpperCase(),
-        avatarBg: '#BAE6FD',
-        avatarColor: '#1D4ED8',
-      });
+      if (isEditing) {
+        const id = editingCompany._id || editingCompany.id;
+        await CompaniesApi.update(id, {
+          name: formData.companyName.trim(),
+          phone: formData.phone.trim(),
+          gstin: formData.gstNumber.trim() || 'N/A',
+          address: formData.registeredAddress.trim(),
+          avatarLetter: formData.companyName.trim().charAt(0).toUpperCase(),
+        });
+      } else {
+        await CompaniesApi.create({
+          name: formData.companyName.trim(),
+          phone: formData.phone.trim(),
+          gstin: formData.gstNumber.trim() || 'N/A',
+          address: formData.registeredAddress.trim(),
+          avatarLetter: formData.companyName.trim().charAt(0).toUpperCase(),
+          avatarBg: '#BAE6FD',
+          avatarColor: '#1D4ED8',
+        });
+      }
       if (onSubmitSuccess) {
         onSubmitSuccess();
       }
     } catch (err: any) {
-      console.error('Failed to create company:', err);
-      alert(err?.message || 'Error creating company. Please check your backend connection.');
+      console.error(isEditing ? 'Failed to update company:' : 'Failed to create company:', err);
+      alert(err?.message || `Error ${isEditing ? 'updating' : 'creating'} company. Please check your backend connection.`);
     } finally {
       setLoading(false);
     }
@@ -114,7 +150,7 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
             color: '#1D4ED8',
           }}
         >
-          Add New Company
+          {isEditing ? `Edit Company - ${editingCompany?.name || ''}` : 'Add New Company'}
         </Typography>
       </Box>
 
@@ -372,7 +408,13 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
               onClick={handleSubmit}
               disabled={loading}
               startIcon={
-                loading ? <CircularProgress size={16} color="inherit" /> : <AddCircleOutlineRoundedIcon sx={{ fontSize: 18 }} />
+                loading ? (
+                  <CircularProgress size={16} color="inherit" />
+                ) : isEditing ? (
+                  <SaveRoundedIcon sx={{ fontSize: 18 }} />
+                ) : (
+                  <AddCircleOutlineRoundedIcon sx={{ fontSize: 18 }} />
+                )
               }
               sx={{
                 height: '40px',
@@ -380,15 +422,23 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
                 borderRadius: '8px',
                 fontSize: '13.5px',
                 fontWeight: 700,
-                backgroundColor: '#1D4ED8',
+                backgroundColor: isEditing ? '#0284C7' : '#1D4ED8',
                 color: '#FFFFFF',
                 textTransform: 'none',
                 '&:hover': {
-                  background: 'linear-gradient(135deg, #172554 0%, #1D4ED8 55%, #0284C7 100%)',
+                  background: isEditing
+                    ? '#0369A1'
+                    : 'linear-gradient(135deg, #172554 0%, #1D4ED8 55%, #0284C7 100%)',
                 },
               }}
             >
-              {loading ? 'Creating...' : 'Register Company'}
+              {loading
+                ? isEditing
+                  ? 'Updating...'
+                  : 'Creating...'
+                : isEditing
+                  ? 'Update Company'
+                  : 'Register Company'}
             </Button>
           </Box>
         </Box>

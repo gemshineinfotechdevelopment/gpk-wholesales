@@ -21,7 +21,8 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import LockResetRoundedIcon from '@mui/icons-material/LockResetRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
-import { AuthApi, type AuthUser } from '../services/api';
+import CalculateRoundedIcon from '@mui/icons-material/CalculateRounded';
+import { AuthApi, SettingsApi, type AuthUser } from '../services/api';
 
 interface SettingsPageProps {
   currentUser?: AuthUser | null;
@@ -29,7 +30,15 @@ interface SettingsPageProps {
 }
 
 export const SettingsPage: FC<SettingsPageProps> = ({ currentUser, onSettingsUpdated }) => {
+  const isSuperAdmin = currentUser?.role === 'superadmin';
   const [pageLoading, setPageLoading] = useState<boolean>(true);
+
+  // Billing Tax Base per Case State (Admin & Superadmin)
+  const [taxBasePerCase, setTaxBasePerCase] = useState<string>('2500');
+  const [savedTaxBasePerCase, setSavedTaxBasePerCase] = useState<number>(2500);
+  const [taxLoading, setTaxLoading] = useState<boolean>(false);
+  const [taxSuccess, setTaxSuccess] = useState<string>('');
+  const [taxError, setTaxError] = useState<string>('');
 
   // Super Admin Credentials State
   const [currentSuperAdminUser, setCurrentSuperAdminUser] = useState<string>('superadmin');
@@ -51,30 +60,49 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser, onSettingsUpd
   const [adminSuccess, setAdminSuccess] = useState<string>('');
   const [adminError, setAdminError] = useState<string>('');
 
-  // Fetch initial accounts
+  // Fetch initial settings & accounts
   useEffect(() => {
     let isMounted = true;
     const fetchAll = async () => {
       try {
         setPageLoading(true);
-        // 1. Fetch Super Admin Account
+        // 1. Fetch System Settings (taxBasePerCase)
         try {
-          const resSuper = await AuthApi.getSuperAdminAccount();
-          if (isMounted && resSuper?.data?.username) {
-            setCurrentSuperAdminUser(resSuper.data.username);
+          const settingsRes: any = await SettingsApi.get();
+          const sData = settingsRes?.data ?? settingsRes;
+          const fetchedBase =
+            typeof sData?.taxBasePerCase === 'number' && sData.taxBasePerCase >= 0
+              ? sData.taxBasePerCase
+              : 2500;
+          if (isMounted) {
+            setTaxBasePerCase(String(fetchedBase));
+            setSavedTaxBasePerCase(fetchedBase);
           }
+          localStorage.setItem('gpk_tax_base_per_case', String(fetchedBase));
         } catch (e) {
-          console.warn('Could not fetch superadmin account:', e);
+          console.warn('Could not fetch system settings:', e);
         }
 
-        // 2. Fetch Admin Account
-        try {
-          const resAdmin = await AuthApi.getAdminAccount();
-          if (isMounted && resAdmin?.data?.username) {
-            setCurrentAdminUser(resAdmin.data.username);
+        if (isSuperAdmin) {
+          // 2. Fetch Super Admin Account
+          try {
+            const resSuper = await AuthApi.getSuperAdminAccount();
+            if (isMounted && resSuper?.data?.username) {
+              setCurrentSuperAdminUser(resSuper.data.username);
+            }
+          } catch (e) {
+            console.warn('Could not fetch superadmin account:', e);
           }
-        } catch (e) {
-          console.warn('Could not fetch admin account:', e);
+
+          // 3. Fetch Admin Account
+          try {
+            const resAdmin = await AuthApi.getAdminAccount();
+            if (isMounted && resAdmin?.data?.username) {
+              setCurrentAdminUser(resAdmin.data.username);
+            }
+          } catch (e) {
+            console.warn('Could not fetch admin account:', e);
+          }
         }
       } finally {
         if (isMounted) setPageLoading(false);
@@ -85,7 +113,34 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser, onSettingsUpd
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isSuperAdmin]);
+
+  // Update Tax Base Per Case Setting
+  const handleSaveTaxBasePerCase = async () => {
+    setTaxError('');
+    setTaxSuccess('');
+    const parsed = Number(String(taxBasePerCase).trim());
+    if (taxBasePerCase.trim() === '' || isNaN(parsed) || parsed < 0) {
+      setTaxError('Please enter a valid non-negative amount (e.g. 2500).');
+      return;
+    }
+    try {
+      setTaxLoading(true);
+      await SettingsApi.update({ taxBasePerCase: parsed });
+      setSavedTaxBasePerCase(parsed);
+      setTaxBasePerCase(String(parsed));
+      localStorage.setItem('gpk_tax_base_per_case', String(parsed));
+      window.dispatchEvent(
+        new CustomEvent('gpk-settings-updated', { detail: { taxBasePerCase: parsed } })
+      );
+      setTaxSuccess(`Tax Base Value per Case updated to ₹${parsed.toLocaleString('en-IN')}! All bills & performas will now calculate using this amount.`);
+      onSettingsUpdated?.();
+    } catch (err: any) {
+      setTaxError(err?.message || 'Failed to update Tax Base setting.');
+    } finally {
+      setTaxLoading(false);
+    }
+  };
 
   // Update Super Admin Credentials
   const handleUpdateSuperAdmin = async () => {
@@ -179,12 +234,12 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser, onSettingsUpd
     }
   };
 
-  // Security gate: only Super Admin can access
-  if (currentUser && currentUser.role !== 'superadmin') {
+  // Security gate: Admin & Super Admin can access Settings (Customers cannot)
+  if (currentUser && currentUser.role === 'user') {
     return (
       <Box sx={{ p: 4 }}>
         <Alert severity="error">
-          Access Restricted: Only the Super Administrator has permission to access Portal Settings.
+          Access Restricted: Customers do not have permission to access Portal Settings.
         </Alert>
       </Box>
     );
@@ -198,62 +253,213 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser, onSettingsUpd
     );
   }
 
+  const parsedPreviewBase = (() => {
+    const n = Number(taxBasePerCase);
+    return !isNaN(n) && n >= 0 ? n : savedTaxBasePerCase;
+  })();
+
   return (
     <Box sx={{ p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1200, margin: '0 auto' }}>
-      {/* Page Header */}
-      <Box
+      {/* Billing & Tax Calculation Formula Card (Admin & Super Admin) */}
+      <Card
+        elevation={0}
         sx={{
-          backgroundColor: '#0F172A',
-          color: '#FFFFFF',
           borderRadius: '16px',
-          p: { xs: 2.5, sm: 3.5 },
+          border: '1px solid #CBD5E1',
           mb: 3.5,
-          boxShadow: '0 4px 20px rgba(15, 23, 42, 0.15)',
+          backgroundColor: '#FFFFFF',
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+        <Box
+          sx={{
+            background: 'linear-gradient(135deg, #0F172A 0%, #1E3A8A 60%, #1D4ED8 100%)',
+            color: '#FFFFFF',
+            px: 3,
+            py: 2.2,
+            borderTopLeftRadius: '16px',
+            borderTopRightRadius: '16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1.5,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box
+              sx={{
+                width: 44,
+                height: 44,
+                borderRadius: '10px',
+                backgroundColor: 'rgba(255,255,255,0.15)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <CalculateRoundedIcon sx={{ fontSize: 26, color: '#FFFFFF' }} />
+            </Box>
+            <Box>
+              <Typography sx={{ fontSize: '18px', fontWeight: 800, color: '#FFFFFF' }}>
+                Bill & Performa Tax Calculation Settings
+              </Typography>
+              <Typography sx={{ fontSize: '12.5px', color: '#E2E8F0' }}>
+                Configure the per-case base value used in the GST / Tax formula for all bills and performas
+              </Typography>
+            </Box>
+          </Box>
+          <Chip
+            label="Admin & Super Admin"
+            size="small"
+            sx={{
+              backgroundColor: '#DCFCE7',
+              color: '#166534',
+              fontWeight: 800,
+              fontSize: '11px',
+            }}
+          />
+        </Box>
+
+        <CardContent sx={{ p: 3 }}>
+          {taxSuccess && (
+            <Alert severity="success" sx={{ mb: 2, borderRadius: '8px', fontWeight: 600 }}>
+              {taxSuccess}
+            </Alert>
+          )}
+          {taxError && (
+            <Alert severity="error" sx={{ mb: 2, borderRadius: '8px' }}>
+              {taxError}
+            </Alert>
+          )}
+
           <Box
             sx={{
-              background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 55%, #38BDF8 100%)',
-              color: '#FFFFFF',
-              width: 50,
-              height: 50,
-              borderRadius: '12px',
-              display: 'flex',
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr 1.2fr auto' },
+              gap: 2.5,
               alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.35)',
             }}
           >
-            <LockResetRoundedIcon sx={{ fontSize: 28 }} />
-          </Box>
-          <Box sx={{ flex: 1, minWidth: 240 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 0.5 }}>
-              <Typography sx={{ fontSize: '22px', fontWeight: 800, letterSpacing: '-0.02em', color: '#FFFFFF' }}>
-                Security & Credentials
-              </Typography>
-              <Chip
-                icon={<ShieldRoundedIcon sx={{ fontSize: '14px !important', color: '#FFFFFF !important' }} />}
-                label="Super Admin Only"
-                size="small"
-                sx={{
-                  backgroundColor: 'rgba(220, 38, 38, 0.85)',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: '11px',
-                  height: '22px',
-                }}
-              />
-            </Box>
-            <Typography sx={{ fontSize: '13.5px', color: '#FFFFFF', opacity: 0.9 }}>
-              Configure and manage Super Admin & Store Admin login usernames and passwords
-            </Typography>
-          </Box>
-        </Box>
-      </Box>
+            <TextField
+              label="Tax Base Amount per Case (₹)"
+              type="number"
+              size="small"
+              fullWidth
+              value={taxBasePerCase}
+              onChange={(e) => setTaxBasePerCase(e.target.value)}
+              slotProps={{
+                htmlInput: { min: 0, step: 'any' },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Typography sx={{ fontWeight: 800, color: '#1D4ED8' }}>₹</Typography>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              helperText={`Current saved value: ₹${savedTaxBasePerCase.toLocaleString('en-IN')} (Default: ₹2,500)`}
+            />
 
-      {/* Credentials Cards Grid */}
-      <Grid container spacing={3}>
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: '8px',
+                backgroundColor: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+              }}
+            >
+              <Typography sx={{ fontSize: '11.5px', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                Active Formula Preview
+              </Typography>
+              <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#0F172A', mt: 0.3 }}>
+                Tax = (₹{parsedPreviewBase.toLocaleString('en-IN')} × Total Cases × Tax %) ÷ 100
+              </Typography>
+              <Typography sx={{ fontSize: '12px', color: '#166534', fontWeight: 700, mt: 0.2 }}>
+                Example (1 Case @ 18% GST): ₹{((parsedPreviewBase * 18) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </Typography>
+            </Box>
+
+            <Button
+              variant="contained"
+              disableElevation
+              onClick={handleSaveTaxBasePerCase}
+              disabled={taxLoading}
+              startIcon={taxLoading ? <CircularProgress size={16} color="inherit" /> : <SaveRoundedIcon />}
+              sx={{
+                backgroundColor: '#1D4ED8',
+                '&:hover': { backgroundColor: '#1E40AF' },
+                fontWeight: 800,
+                borderRadius: '8px',
+                textTransform: 'none',
+                px: 3,
+                py: 1.1,
+                height: '42px',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {taxLoading ? 'Saving...' : 'Save Tax Amount'}
+            </Button>
+          </Box>
+        </CardContent>
+      </Card>
+
+      {isSuperAdmin && (
+        <>
+          {/* Page Header */}
+          <Box
+            sx={{
+              backgroundColor: '#0F172A',
+              color: '#FFFFFF',
+              borderRadius: '16px',
+              p: { xs: 2.5, sm: 3.5 },
+              mb: 3.5,
+              boxShadow: '0 4px 20px rgba(15, 23, 42, 0.15)',
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+              <Box
+                sx={{
+                  background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 55%, #38BDF8 100%)',
+                  color: '#FFFFFF',
+                  width: 50,
+                  height: 50,
+                  borderRadius: '12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.35)',
+                }}
+              >
+                <LockResetRoundedIcon sx={{ fontSize: 28 }} />
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 240 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 0.5 }}>
+                  <Typography sx={{ fontSize: '22px', fontWeight: 800, letterSpacing: '-0.02em', color: '#FFFFFF' }}>
+                    Security & Credentials
+                  </Typography>
+                  <Chip
+                    icon={<ShieldRoundedIcon sx={{ fontSize: '14px !important', color: '#FFFFFF !important' }} />}
+                    label="Super Admin Only"
+                    size="small"
+                    sx={{
+                      backgroundColor: 'rgba(220, 38, 38, 0.85)',
+                      color: '#FFFFFF',
+                      fontWeight: 700,
+                      fontSize: '11px',
+                      height: '22px',
+                    }}
+                  />
+                </Box>
+                <Typography sx={{ fontSize: '13.5px', color: '#FFFFFF', opacity: 0.9 }}>
+                  Configure and manage Super Admin & Store Admin login usernames and passwords
+                </Typography>
+              </Box>
+            </Box>
+          </Box>
+
+          {/* Credentials Cards Grid */}
+          <Grid container spacing={3}>
         {/* Card 1: Super Admin Credentials */}
         <Grid size={{ xs: 12, md: 6 }}>
           <Card
@@ -522,6 +728,8 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser, onSettingsUpd
           </Card>
         </Grid>
       </Grid>
+        </>
+      )}
     </Box>
   );
 };

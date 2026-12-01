@@ -52,11 +52,10 @@ export const Navbar: FC<NavbarProps> = ({
   user,
 }) => {
   const isCustomer = user?.role === 'user';
-  const isSuperAdmin = user?.role === 'superadmin';
 
-  // Tabs tailored for customer vs admin vs superadmin
+  // Tabs tailored for customer vs admin/superadmin (Settings available to Admin & Superadmin for tax configuration)
   const baseTabs: NavTab[] = ['Customers', 'Company', 'Product', 'Particulars', 'All Customers', 'Performa', 'All Performa', 'Pending Cases'];
-  const fullTabs: NavTab[] = isSuperAdmin ? [...baseTabs, 'Settings'] : baseTabs;
+  const fullTabs: NavTab[] = [...baseTabs, 'Settings'];
 
   const customerTabs: { label: string; tab: NavTab }[] = [
     { label: 'Order Products', tab: 'Product' },
@@ -98,10 +97,17 @@ export const Navbar: FC<NavbarProps> = ({
 
   useEffect(() => {
     SettingsApi.get()
-      .then((res) => {
-        if (res?.data?.logoUrl) {
-          setCustomLogo(res.data.logoUrl);
-          localStorage.setItem('gpk_custom_logo', res.data.logoUrl);
+      .then((res: any) => {
+        const settingsData = res?.data ?? res;
+        if (settingsData?.logoUrl) {
+          setCustomLogo(settingsData.logoUrl);
+          localStorage.setItem('gpk_custom_logo', settingsData.logoUrl);
+        }
+        if (typeof settingsData?.taxBasePerCase === 'number' && settingsData.taxBasePerCase >= 0) {
+          localStorage.setItem('gpk_tax_base_per_case', String(settingsData.taxBasePerCase));
+          window.dispatchEvent(
+            new CustomEvent('gpk-settings-updated', { detail: { taxBasePerCase: settingsData.taxBasePerCase } })
+          );
         }
       })
       .catch(() => {});

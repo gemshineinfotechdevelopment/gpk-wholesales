@@ -48,7 +48,7 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import ListAltRoundedIcon from '@mui/icons-material/ListAltRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
-import { CustomersApi, ProductsApi, CompaniesApi, PerformasApi } from '../services/api';
+import { CustomersApi, ProductsApi, CompaniesApi, PerformasApi, SettingsApi, getStoredTaxBasePerCase } from '../services/api';
 import { PerformaPrintModal } from './PerformaPrintModal';
 import type { PerformaPrintData } from './PerformaPrintTemplate';
 import { sharePerformaOnWhatsApp } from '../utils/whatsappUtils';
@@ -135,6 +135,9 @@ interface PerformaPageProps {
   initialCustomerName?: string;
   initialSubTab?: PerformaSubTab;
   navigationKey?: number;
+  initialEditPerformaId?: string | null;
+  editNavKey?: number;
+  onClearEditPerforma?: () => void;
   isActive?: boolean;
   onNavigateAllPerforma?: () => void;
   onSelectCustomerForBill?: (customerName: string, subTab?: any) => void;
@@ -145,6 +148,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
   initialCustomerName,
   initialSubTab,
   navigationKey = 0,
+  initialEditPerformaId,
+  editNavKey = 0,
+  onClearEditPerforma,
   isActive = true,
   onNavigateAllPerforma,
   onSelectCustomerForBill,
@@ -259,7 +265,10 @@ export const PerformaPage: FC<PerformaPageProps> = ({
   const [editNewRate, setEditNewRate] = useState<string>('');
   const [editNewPktUnit, setEditNewPktUnit] = useState<string>('1');
 
-  // Print Modal & Toast
+  // Print Modal, Page-Level Edit State & Toast
+  const [editingPerformaId, setEditingPerformaId] = useState<string | null>(null);
+  const [editingPerformaOriginal, setEditingPerformaOriginal] = useState<any | null>(null);
+  const [taxBasePerCase, setTaxBasePerCase] = useState<number>(() => getStoredTaxBasePerCase());
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [currentPerformaForPrint, setCurrentPerformaForPrint] = useState<PerformaPrintData | null>(null);
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
@@ -267,6 +276,31 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     message: '',
     severity: 'success',
   });
+
+  useEffect(() => {
+    const syncSetting = () => {
+      SettingsApi.get()
+        .then((res: any) => {
+          const s = res?.data ?? res;
+          if (typeof s?.taxBasePerCase === 'number' && s.taxBasePerCase >= 0) {
+            setTaxBasePerCase(s.taxBasePerCase);
+            localStorage.setItem('gpk_tax_base_per_case', String(s.taxBasePerCase));
+          }
+        })
+        .catch(() => {});
+    };
+    syncSetting();
+    const onUpdated = (e: any) => {
+      const nextVal = e?.detail?.taxBasePerCase;
+      if (typeof nextVal === 'number' && nextVal >= 0) {
+        setTaxBasePerCase(nextVal);
+      } else {
+        setTaxBasePerCase(getStoredTaxBasePerCase());
+      }
+    };
+    window.addEventListener('gpk-settings-updated', onUpdated);
+    return () => window.removeEventListener('gpk-settings-updated', onUpdated);
+  }, []);
 
   // Load initial dropdowns & next performa number
   useEffect(() => {
@@ -283,7 +317,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         setCustomers(custList || []);
         setProducts(prodList || []);
         setCompanies(compList || []);
-        if (nextNumRes?.nextPerformaNumber) {
+        if (nextNumRes?.nextPerformaNumber && !initialEditPerformaId) {
           setPerformaNumber(nextNumRes.nextPerformaNumber);
         }
 
@@ -686,7 +720,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     return num;
   }, [packing, baseAfterDiscount]);
 
-  // Tax Calculation (Formula: 2500 * no. of cases * 18% or specified %)
+  // Tax Calculation (Formula: taxBasePerCase * no. of cases * 18% or specified %)
   const taxVal = useMemo(() => {
     if (!tax) return 0;
     const cleanTax = String(tax).trim();
@@ -695,10 +729,10 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     if (num <= 0) return 0;
     if (cleanTax.endsWith('%') || num <= 100) {
       const cases = totalRequiredCasesCount || 0;
-      return Number(((2500 * cases * num) / 100).toFixed(2));
+      return Number(((taxBasePerCase * cases * num) / 100).toFixed(2));
     }
     return num;
-  }, [tax, totalRequiredCasesCount]);
+  }, [tax, totalRequiredCasesCount, taxBasePerCase]);
 
   // Final Net Total Allocated Amount
   const finalTotalAllocatedValue = useMemo(() => {
@@ -733,8 +767,15 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     return totalReceivedAmount - purchaseAmount;
   }, [customerPerformaSummary, totalReceivedAmount, purchaseAmount]);
 
+  // Track whether Edit was launched from an external tab (All Performa / Pending Cases)
+  const [wasExternalEdit, setWasExternalEdit] = useState(false);
+
   // Reset Form
   const handleReset = async () => {
+    setEditingPerformaId(null);
+    setEditingPerformaOriginal(null);
+    setWasExternalEdit(false);
+    onClearEditPerforma?.();
     setProductRows([]);
     setNotes('');
     setDiscount('');
@@ -755,7 +796,109 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     }
   };
 
-  // Submit Performa
+  // Cancel Editing on Create Performa Page
+  const handleCancelEdit = async () => {
+    const returnToExternal = wasExternalEdit;
+    await handleReset();
+    if (returnToExternal && onNavigateAllPerforma) {
+      onNavigateAllPerforma();
+    } else if (selectedCustomer) {
+      setActiveSubTab('Customer Performa List');
+    }
+  };
+
+  // Load a Performa directly into Create Performa Page for Editing (No Popup)
+  const loadPerformaForEdit = async (performaOrId: any, external = false) => {
+    const targetId = typeof performaOrId === 'string' ? performaOrId : performaOrId?._id;
+    if (!targetId) return;
+
+    try {
+      setLoadingInitial(true);
+      const res = await PerformasApi.getById(targetId);
+      const data = res || (typeof performaOrId === 'object' ? performaOrId : null);
+      if (!data) return;
+
+      const isCustomerOrder =
+        data.createdBy === 'Customer Order' ||
+        (data.notes && /Customer Online Order/i.test(data.notes));
+      if (effectiveRole === 'admin' && isCustomerOrder) {
+        setToast({
+          open: true,
+          message: 'Customer Online Order performas can only be edited by Superadmin.',
+          severity: 'info',
+        });
+        return;
+      }
+
+      setEditingPerformaId(data._id);
+      setEditingPerformaOriginal(data);
+      setWasExternalEdit(external);
+      setPerformaNumber(data.performaNumber || '');
+      setDate(data.date || new Date().toISOString().split('T')[0]);
+      setNotes(data.notes || '');
+      setDiscount(data.discount !== undefined && String(data.discount) !== '0' ? String(data.discount) : '');
+      setPacking(data.packing !== undefined && String(data.packing) !== '0' ? String(data.packing) : '');
+      setTax(data.tax !== undefined && String(data.tax) !== '0' ? String(data.tax) : '');
+
+      const custName = data.customerSnapshot?.name || '';
+      const matchedCust =
+        customers.find((c: any) => String(c._id) === String(data.customerId)) ||
+        customers.find((c: any) => c.name?.toLowerCase() === custName.toLowerCase()) ||
+        (custName
+          ? {
+              _id: data.customerId,
+              name: custName,
+              mobile: data.customerSnapshot?.phone || '',
+              phone: data.customerSnapshot?.phone || '',
+              address: data.customerSnapshot?.address || '',
+              gst: data.customerSnapshot?.gst || '',
+              companyName: data.companyName || data.customerSnapshot?.companyName || '',
+            }
+          : null);
+      if (matchedCust) {
+        setSelectedCustomer(matchedCust);
+        fetchCustomerPerformaData(matchedCust);
+      }
+
+      const mappedRows: ProductRowItem[] = (data.products || []).map((p: any, idx: number) => {
+        const req = parseFloat(String(p.requiredCases ?? 0)) || 0;
+        const rt = parseFloat(String(p.rate ?? 0)) || 0;
+        const pkt = parseFloat(String(p.pktPerUnit ?? 1)) || 1;
+        const alloc = p.allocatedAmount !== undefined ? Number(p.allocatedAmount) : req * rt * pkt;
+        return {
+          id: p._id || `edit-row-${idx}-${Date.now()}`,
+          productId: p.productId,
+          productCode: p.productSnapshot?.productCode || p.productCode || '',
+          productName: p.productSnapshot?.productName || p.productName || 'Product',
+          companyName: p.productSnapshot?.companyName || p.companyName || data.companyName || '',
+          category: p.productSnapshot?.category || p.category || '',
+          requiredCases: String(req),
+          rate: String(rt),
+          pktUnit: String(pkt),
+          allocatedAmount: alloc.toFixed(2),
+        };
+      });
+      setProductRows(mappedRows);
+      setActiveSubTab('Create Performa');
+      setToast({
+        open: true,
+        message: `Performa ${data.performaNumber || ''} loaded into Create Performa for editing.`,
+        severity: 'info',
+      });
+    } catch (err: any) {
+      setToast({ open: true, message: err?.message || 'Failed to load Performa for editing', severity: 'error' });
+    } finally {
+      setLoadingInitial(false);
+    }
+  };
+
+  useEffect(() => {
+    if (editNavKey > 0 && initialEditPerformaId) {
+      loadPerformaForEdit(initialEditPerformaId, true);
+    }
+  }, [editNavKey, initialEditPerformaId]);
+
+  // Submit Performa (Create or Update)
   const handleCreatePerforma = async () => {
     if (!selectedCustomer) {
       setToast({ open: true, message: 'Please select a customer first', severity: 'error' });
@@ -773,6 +916,70 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         uniqueAddedCompanies.length > 0
           ? uniqueAddedCompanies.join(', ')
           : productCompany?.trim() || selectedCustomer.companyName || '';
+
+      if (editingPerformaId) {
+        const origProducts: any[] = editingPerformaOriginal?.products || [];
+        const updatePayload = {
+          companyName: combinedCompanyName,
+          customerSnapshot: {
+            name: selectedCustomer.name,
+            phone: selectedCustomer.mobile || selectedCustomer.phone || '',
+            companyName: combinedCompanyName || selectedCustomer.companyName || '',
+            address: selectedCustomer.address || '',
+            gst: selectedCustomer.gst || '',
+          },
+          advanceAmount:
+            editingPerformaOriginal?.advanceAmount !== undefined
+              ? editingPerformaOriginal.advanceAmount
+              : totalReceivedAmount || 0,
+          date,
+          status: editingPerformaOriginal?.status || 'ACTIVE',
+          notes: notes.trim(),
+          discount: discount || '0',
+          packing: packing || '0',
+          tax: tax || '0',
+          products: productRows.map((r) => {
+            const matchedOrig = origProducts.find(
+              (op: any) =>
+                (op.productId && r.productId && String(op.productId) === String(r.productId)) ||
+                ((op.productSnapshot?.productName || op.productName || '').toLowerCase() === r.productName.toLowerCase())
+            );
+            return {
+              productId: r.productId,
+              productSnapshot: {
+                productCode: r.productCode,
+                productName: r.productName,
+                companyName: r.companyName || productCompany || '',
+                category: r.category,
+              },
+              requiredCases: parseFloat(r.requiredCases) || 0,
+              usedCases: matchedOrig?.usedCases || 0,
+              rate: parseFloat(r.rate) || 0,
+              pktPerUnit: parseFloat(r.pktUnit) || 1,
+              allocatedAmount: parseFloat(r.allocatedAmount) || 0,
+            };
+          }),
+        };
+
+        await PerformasApi.update(editingPerformaId, updatePayload);
+        const editedNum = performaNumber;
+        const returnExternal = wasExternalEdit;
+
+        setToast({
+          open: true,
+          message: `Performa ${editedNum} updated successfully!`,
+          severity: 'success',
+        });
+
+        await fetchCustomerPerformaData(selectedCustomer);
+        await handleReset();
+        if (returnExternal && onNavigateAllPerforma) {
+          onNavigateAllPerforma();
+        } else {
+          setActiveSubTab('Customer Performa List');
+        }
+        return;
+      }
 
       const payload = {
         performaNumber,
@@ -824,10 +1031,10 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       handleReset();
       await handleOpenPrintModal(created);
     } catch (err: any) {
-      console.error('Failed to create performa:', err);
+      console.error('Failed to save performa:', err);
       setToast({
         open: true,
-        message: err.message || 'Failed to create Performa',
+        message: err.message || 'Failed to save Performa',
         severity: 'error',
       });
     } finally {
@@ -924,8 +1131,12 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     setPrintModalOpen(true);
   };
 
-  // Open Edit Performa Modal
+  // Open Edit Performa on Create Performa Page (No Popup)
   const handleOpenEditModal = async (performa: any) => {
+    if (!performa?.__legacyModal) {
+      await loadPerformaForEdit(performa, false);
+      return;
+    }
     const isCustomerOrder =
       performa.createdBy === 'Customer Order' ||
       (performa.notes && /Customer Online Order/i.test(performa.notes));
@@ -1266,7 +1477,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                 ) : (
                   <ListAltRoundedIcon sx={{ fontSize: 18, color: isActive ? '#1D4ED8' : '#94A3B8' }} />
                 )}
-                {tab}
+                {tab === 'Create Performa' && editingPerformaId ? `Edit Performa #${performaNumber}` : tab}
                 {tab === 'Customer Performa List' && selectedCustomer && (
                   <Chip
                     label={customerPerformas.length}
@@ -1305,6 +1516,24 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       {/* SUB-TAB 1: CREATE PERFORMA */}
       {activeSubTab === 'Create Performa' && (
         <Box>
+          {editingPerformaId && (
+            <Alert
+              severity="info"
+              sx={{ mb: 2, borderRadius: '10px', border: '1px solid #BAE6FD', alignItems: 'center' }}
+              action={
+                <Button
+                  size="small"
+                  color="inherit"
+                  onClick={handleCancelEdit}
+                  sx={{ fontWeight: 800, textTransform: 'none' }}
+                >
+                  Cancel Edit
+                </Button>
+              }
+            >
+              Editing Performa <strong>#{performaNumber}</strong> directly on page. Modify products or details below and click <strong>Update Performa</strong>.
+            </Alert>
+          )}
           {/* Top Banner Header */}
           <Paper
             elevation={0}
@@ -1312,7 +1541,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
               p: 2.5,
               mb: 3,
               borderRadius: '12px',
-              border: '1px solid #E2E8F0',
+              border: editingPerformaId ? '1.5px solid #0284C7' : '1px solid #E2E8F0',
               backgroundColor: '#FFFFFF',
               display: 'flex',
               flexWrap: 'wrap',
@@ -1327,20 +1556,22 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   width: 44,
                   height: 44,
                   borderRadius: '10px',
-                  backgroundColor: '#F0F9FF',
+                  backgroundColor: editingPerformaId ? '#E0F2FE' : '#F0F9FF',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <ReceiptLongRoundedIcon sx={{ fontSize: 26, color: '#1D4ED8' }} />
+                <ReceiptLongRoundedIcon sx={{ fontSize: 26, color: editingPerformaId ? '#0284C7' : '#1D4ED8' }} />
               </Box>
               <Box>
                 <Typography variant="h6" sx={{ fontWeight: 800, color: '#0F172A', fontSize: '20px' }}>
-                  Create Performa
+                  {editingPerformaId ? `Edit Performa - ${performaNumber}` : 'Create Performa'}
                 </Typography>
                 <Typography variant="body2" sx={{ color: '#64748B', fontSize: '13px' }}>
-                  Customer advance allocation & product requirement order (Not a sales tax bill)
+                  {editingPerformaId
+                    ? 'Update customer product allocation, discount, packing, tax, or notes'
+                    : 'Customer advance allocation & product requirement order (Not a sales tax bill)'}
                 </Typography>
               </Box>
             </Box>
@@ -2418,20 +2649,37 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
                 {/* Buttons */}
                 <Box sx={{ display: 'flex', gap: 1.5, ml: 'auto' }}>
-                  <Button
-                    variant="outlined"
-                    onClick={handleReset}
-                    startIcon={<RestartAltRoundedIcon />}
-                    sx={{
-                      borderColor: '#CBD5E1',
-                      color: '#475569',
-                      fontWeight: 600,
-                      textTransform: 'none',
-                      borderRadius: '8px',
-                    }}
-                  >
-                    Reset
-                  </Button>
+                  {editingPerformaId ? (
+                    <Button
+                      variant="outlined"
+                      onClick={handleCancelEdit}
+                      startIcon={<CloseRoundedIcon />}
+                      sx={{
+                        borderColor: '#CBD5E1',
+                        color: '#475569',
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        borderRadius: '8px',
+                      }}
+                    >
+                      Cancel Edit
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outlined"
+                      onClick={handleReset}
+                      startIcon={<RestartAltRoundedIcon />}
+                      sx={{
+                        borderColor: '#CBD5E1',
+                        color: '#475569',
+                        fontWeight: 600,
+                        textTransform: 'none',
+                        borderRadius: '8px',
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  )}
                   <Button
                     variant="contained"
                     disableElevation
@@ -2439,7 +2687,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     disabled={submitLoading || productRows.length === 0 || !selectedCustomer}
                     startIcon={<CheckCircleOutlineRoundedIcon sx={{ fontSize: 20 }} />}
                     sx={{
-                      backgroundColor: '#1D4ED8',
+                      backgroundColor: editingPerformaId ? '#0284C7' : '#1D4ED8',
                       color: '#FFFFFF !important',
                       fontWeight: 800,
                       fontSize: '14.5px',
@@ -2452,7 +2700,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                       textShadow: '0 1px 2px rgba(0, 0, 0, 0.25)',
                       transition: 'all 0.15s ease-in-out',
                       '&:hover': {
-                        backgroundColor: '#1E40AF',
+                        backgroundColor: editingPerformaId ? '#0369A1' : '#1E40AF',
                         boxShadow: '0 4px 8px rgba(29, 78, 216, 0.35)',
                       },
                       '&.Mui-disabled': {
@@ -2465,7 +2713,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                       },
                     }}
                   >
-                    {submitLoading ? 'Generating...' : 'Save & Generate Performa'}
+                    {submitLoading
+                      ? editingPerformaId
+                        ? 'Updating...'
+                        : 'Generating...'
+                      : editingPerformaId
+                        ? `Update Performa #${performaNumber}`
+                        : 'Save & Generate Performa'}
                   </Button>
                 </Box>
               </Box>

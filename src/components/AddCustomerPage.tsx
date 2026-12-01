@@ -1,4 +1,4 @@
-import { useState, type FC, type ChangeEvent } from 'react';
+import { useState, useEffect, type FC, type ChangeEvent } from 'react';
 import {
   Box,
   Typography,
@@ -12,18 +12,22 @@ import {
   TextField,
 } from '@mui/material';
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import { CustomersApi } from '../services/api';
 import { INDIAN_STATES, TAX_ID_TYPES } from '../utils/indianStates';
 
 interface AddCustomerPageProps {
+  editingCustomer?: any | null;
   onCancel?: () => void;
   onSubmitSuccess?: () => void;
 }
 
 export const AddCustomerPage: FC<AddCustomerPageProps> = ({
+  editingCustomer,
   onCancel,
   onSubmitSuccess,
 }) => {
+  const isEditing = Boolean(editingCustomer && (editingCustomer._id || editingCustomer.id));
   const [formData, setFormData] = useState({
     fullName: '',
     mobileNumber: '',
@@ -33,6 +37,34 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
     billingAddress: '',
   });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (editingCustomer) {
+      setFormData({
+        fullName: editingCustomer.name || '',
+        mobileNumber:
+          editingCustomer.mobile && editingCustomer.mobile !== 'N/A'
+            ? editingCustomer.mobile
+            : '',
+        taxIdType: (editingCustomer.taxIdType as 'GSTIN' | 'PAN' | 'Aadhaar') || 'GSTIN',
+        taxIdNumber:
+          editingCustomer.taxIdNumber ||
+          (editingCustomer.gst && editingCustomer.gst !== 'N/A' ? editingCustomer.gst : '') ||
+          '',
+        state: editingCustomer.state || '',
+        billingAddress: editingCustomer.address || '',
+      });
+    } else {
+      setFormData({
+        fullName: '',
+        mobileNumber: '',
+        taxIdType: 'GSTIN',
+        taxIdNumber: '',
+        state: '',
+        billingAddress: '',
+      });
+    }
+  }, [editingCustomer]);
 
   const currentTaxType = TAX_ID_TYPES.find((t) => t.value === formData.taxIdType) || TAX_ID_TYPES[0];
 
@@ -53,8 +85,12 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
 
     const rawMobile = formData.mobileNumber.replace(/\D/g, '');
     const cleanMobile = rawMobile.length > 10 ? rawMobile.slice(-10) : rawMobile;
-    if (!cleanMobile || cleanMobile.length < 10) {
+    if (!isEditing && (!cleanMobile || cleanMobile.length < 10)) {
       alert('Please enter a valid 10-digit mobile number for customer registration.');
+      return;
+    }
+    if (isEditing && rawMobile.length > 0 && cleanMobile.length < 10) {
+      alert('Please enter a valid 10-digit mobile number.');
       return;
     }
 
@@ -64,28 +100,42 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
       const cleanTaxNumber = formData.taxIdNumber.trim();
       const taxType = formData.taxIdType || 'GSTIN';
 
-      await CustomersApi.create({
-        name: formData.fullName.trim(),
-        mobile: cleanMobile,
-        gst: cleanTaxNumber || 'N/A',
-        taxIdType: taxType,
-        taxIdNumber: cleanTaxNumber,
-        state: formData.state.trim(),
-        address: formData.billingAddress.trim(),
-        avatarLetter: formData.fullName.trim().charAt(0).toUpperCase(),
-        avatarBg: '#BAE6FD',
-        avatarColor: '#1D4ED8',
-        isLoginEnabled: true,
-        password: cleanMobile, // Initial password is their registered phone number
-      });
+      if (isEditing) {
+        const id = editingCustomer._id || editingCustomer.id;
+        await CustomersApi.update(id, {
+          name: formData.fullName.trim(),
+          mobile: cleanMobile || 'N/A',
+          gst: cleanTaxNumber || 'N/A',
+          taxIdType: taxType,
+          taxIdNumber: cleanTaxNumber,
+          state: formData.state.trim(),
+          address: formData.billingAddress.trim(),
+          avatarLetter: formData.fullName.trim().charAt(0).toUpperCase(),
+        });
+      } else {
+        await CustomersApi.create({
+          name: formData.fullName.trim(),
+          mobile: cleanMobile,
+          gst: cleanTaxNumber || 'N/A',
+          taxIdType: taxType,
+          taxIdNumber: cleanTaxNumber,
+          state: formData.state.trim(),
+          address: formData.billingAddress.trim(),
+          avatarLetter: formData.fullName.trim().charAt(0).toUpperCase(),
+          avatarBg: '#BAE6FD',
+          avatarColor: '#1D4ED8',
+          isLoginEnabled: true,
+          password: cleanMobile, // Initial password is their registered phone number
+        });
+      }
       if (onSubmitSuccess) {
         onSubmitSuccess();
       }
     } catch (err: any) {
-      console.error('Failed to create customer:', err);
+      console.error(isEditing ? 'Failed to update customer:' : 'Failed to create customer:', err);
       const errorMsg =
         err?.message ||
-        'Error creating customer. Please check your backend connection or mobile number.';
+        `Error ${isEditing ? 'updating' : 'creating'} customer. Please check your backend connection or mobile number.`;
       alert(errorMsg);
     } finally {
       setLoading(false);
@@ -114,7 +164,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
             mb: 0.8,
           }}
         >
-          Add New Customer
+          {isEditing ? `Edit Customer - ${editingCustomer?.name || ''}` : 'Add New Customer'}
         </Typography>
         <Typography
           sx={{
@@ -124,7 +174,9 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
             letterSpacing: '-0.01em',
           }}
         >
-          Enter the details below to register a new client profile into the GPK Crackers platform.
+          {isEditing
+            ? 'Update the customer profile, mobile number, tax ID, state, and billing address details below.'
+            : 'Enter the details below to register a new client profile into the GPK Crackers platform.'}
         </Typography>
       </Box>
 
@@ -485,7 +537,13 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
               onClick={handleSubmit}
               disabled={loading}
               startIcon={
-                loading ? <CircularProgress size={16} color="inherit" /> : <AddCircleOutlineRoundedIcon sx={{ fontSize: 18 }} />
+                loading ? (
+                  <CircularProgress size={16} color="inherit" />
+                ) : isEditing ? (
+                  <SaveRoundedIcon sx={{ fontSize: 18 }} />
+                ) : (
+                  <AddCircleOutlineRoundedIcon sx={{ fontSize: 18 }} />
+                )
               }
               sx={{
                 height: '40px',
@@ -493,15 +551,23 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                 borderRadius: '8px',
                 fontSize: '13.5px',
                 fontWeight: 700,
-                backgroundColor: '#1D4ED8',
+                backgroundColor: isEditing ? '#0284C7' : '#1D4ED8',
                 color: '#FFFFFF',
                 textTransform: 'none',
                 '&:hover': {
-                  background: 'linear-gradient(135deg, #172554 0%, #1D4ED8 55%, #0284C7 100%)',
+                  background: isEditing
+                    ? '#0369A1'
+                    : 'linear-gradient(135deg, #172554 0%, #1D4ED8 55%, #0284C7 100%)',
                 },
               }}
             >
-              {loading ? 'Creating...' : 'Register Customer'}
+              {loading
+                ? isEditing
+                  ? 'Updating...'
+                  : 'Creating...'
+                : isEditing
+                  ? 'Update Customer'
+                  : 'Register Customer'}
             </Button>
           </Box>
         </Box>

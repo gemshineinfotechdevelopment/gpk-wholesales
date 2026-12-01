@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Particular } from '../models/Particular';
 import { AccountLedger } from '../models/AccountLedger';
+import { Setting } from '../models/Setting';
 import { escapeRegex, recalculateCustomerBalance, getParticularNetTotal } from '../utils/ledgerUtils';
 import { isCloudinaryConfigured, uploadToCloudinary, deleteFromCloudinary } from '../config/cloudinary';
 import { consumeBillAgainstPerforma, reverseBillConsumption } from '../services/performaConsumptionService';
@@ -348,6 +349,12 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     const cumulativeDelivered = prevDelivered + thisBillCases;
     const pendingCases = totalCustCases > 0 ? Math.max(0, totalCustCases - cumulativeDelivered) : 0;
 
+    const settingDoc = await Setting.findOne().select('taxBasePerCase').lean();
+    const resolvedTaxBase =
+      req.body.taxBasePerCase !== undefined && !isNaN(Number(req.body.taxBasePerCase)) && Number(req.body.taxBasePerCase) >= 0
+        ? Number(req.body.taxBasePerCase)
+        : (typeof settingDoc?.taxBasePerCase === 'number' && settingDoc.taxBasePerCase >= 0 ? settingDoc.taxBasePerCase : 2500);
+
     const particular = await Particular.create({
       customerName: customerName || 'General',
       phone: finalPhone,
@@ -359,6 +366,7 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
       packing: packing || '0',
       billNo: finalBillNo,
       tax: tax || '0',
+      taxBasePerCase: resolvedTaxBase,
       amount: amount || total || '0.00',
       total: total || amount || '0.00',
       date: date || new Date().toISOString().split('T')[0],
@@ -371,7 +379,7 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
     });
 
     // Automatically log to Account Ledger using Net Total
-    const billTotalNum = getParticularNetTotal(particular);
+    const billTotalNum = getParticularNetTotal(particular, resolvedTaxBase);
     if (billTotalNum > 0) {
       await AccountLedger.create({
         particularId: String(particular._id),
@@ -461,6 +469,12 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
       pendingCaseCount,
     } = req.body;
 
+    const settingDoc = await Setting.findOne().select('taxBasePerCase').lean();
+    const resolvedTaxBase =
+      req.body.taxBasePerCase !== undefined && !isNaN(Number(req.body.taxBasePerCase)) && Number(req.body.taxBasePerCase) >= 0
+        ? Number(req.body.taxBasePerCase)
+        : (typeof settingDoc?.taxBasePerCase === 'number' && settingDoc.taxBasePerCase >= 0 ? settingDoc.taxBasePerCase : 2500);
+
     const updatedParticular = await Particular.findByIdAndUpdate(
       id,
       {
@@ -472,6 +486,7 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
         ...(packing !== undefined && { packing }),
         ...(billNo !== undefined && { billNo: String(billNo).trim() }),
         ...(tax !== undefined && { tax }),
+        taxBasePerCase: resolvedTaxBase,
         ...(amount !== undefined && { amount }),
         ...(total !== undefined && { total }),
         ...(date !== undefined && { date }),
@@ -491,7 +506,7 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
     }
 
     // Update AccountLedger entry with Net Total
-    const billTotalNum = getParticularNetTotal(updatedParticular);
+    const billTotalNum = getParticularNetTotal(updatedParticular, resolvedTaxBase);
     
     // Find or update AccountLedger
     const ledgerEntry = await AccountLedger.findOne({

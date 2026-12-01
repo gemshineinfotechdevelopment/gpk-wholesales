@@ -49,6 +49,8 @@ import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import SortRoundedIcon from '@mui/icons-material/SortRounded';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
+import { exportRowsToExcel } from '../utils/excelUtils';
 import {
   PerformaApi,
   type PendingCasesResponse,
@@ -157,12 +159,14 @@ const getNumericRef = (refStr?: string): number => {
 interface PendingCasesPageProps {
   onSelectCustomerForBill?: (customerName: string, subTab?: any) => void;
   onNavigateToCustomerPerforma?: (customerName: string) => void;
+  onEditPerforma?: (performaId: string) => void;
   userRole?: 'superadmin' | 'admin' | 'user';
 }
 
 export const PendingCasesPage: FC<PendingCasesPageProps> = ({
   onSelectCustomerForBill,
   onNavigateToCustomerPerforma,
+  onEditPerforma,
   userRole,
 }) => {
   const isSuperAdmin = userRole ? userRole === 'superadmin' : (() => {
@@ -481,8 +485,12 @@ export const PendingCasesPage: FC<PendingCasesPageProps> = ({
     return Array.from(map.values());
   };
 
-  // Open Edit Modal for a given Performa
+  // Open Edit Modal (or Navigate to Performa Edit Page)
   const handleOpenEditModal = async (performaId: string, performaNumber: string, customerName: string) => {
+    if (onEditPerforma) {
+      onEditPerforma(performaId);
+      return;
+    }
     try {
       setEditModal({
         open: true,
@@ -715,6 +723,102 @@ export const PendingCasesPage: FC<PendingCasesPageProps> = ({
             </Button>
           </ButtonGroup>
 
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<FileDownloadRoundedIcon />}
+            onClick={() => {
+              if (subTab === 'customer') {
+                const rows: Record<string, any>[] = [];
+                sortedCustomerCases.forEach((cust) => {
+                  if (cust.items && cust.items.length > 0) {
+                    cust.items.forEach((item) => {
+                      rows.push({
+                        'Customer Name': cust.customerName,
+                        'Phone': cust.customerPhone || '-',
+                        'Performa No': item.performaNumber,
+                        'Performa Date': item.performaDate || '-',
+                        'Company': item.companyName || '-',
+                        'Product Name': item.productName,
+                        'Product Code': item.productCode || '-',
+                        'Category': item.category || '-',
+                        'Required Cases': item.requiredCases,
+                        'Used Cases': item.usedCases,
+                        'Pending Cases': item.remainingCases,
+                        'Rate (INR)': item.rate,
+                        'Pending Amount (INR)': item.remainingAmount,
+                      });
+                    });
+                  } else {
+                    rows.push({
+                      'Customer Name': cust.customerName,
+                      'Phone': cust.customerPhone || '-',
+                      'Performa No': (cust.performaNumbers || []).join(', ') || '-',
+                      'Performa Date': '-',
+                      'Company': cust.customerCompany || '-',
+                      'Product Name': '-',
+                      'Product Code': '-',
+                      'Category': '-',
+                      'Required Cases': cust.totalRequiredCases,
+                      'Used Cases': cust.totalUsedCases,
+                      'Pending Cases': cust.totalPendingCases,
+                      'Rate (INR)': 0,
+                      'Pending Amount (INR)': cust.totalPendingAmount,
+                    });
+                  }
+                });
+                exportRowsToExcel(rows, 'Pending Customer Cases', 'Pending_Customer_Cases');
+              } else {
+                const rows: Record<string, any>[] = [];
+                displayedCompanyCases.forEach((comp) => {
+                  if (comp.productSummaries && comp.productSummaries.length > 0) {
+                    comp.productSummaries.forEach((prod) => {
+                      const balCases = prod.totalBalanceCases ?? prod.totalRemainingCases ?? 0;
+                      const balAmt = prod.balanceAmount ?? prod.estimatedAmount ?? 0;
+                      rows.push({
+                        'Company Name': comp.companyName,
+                        'Product Name': prod.productName,
+                        'Product Code': prod.productCode || '-',
+                        'Category': prod.category || '-',
+                        'Stock Cases': prod.totalStockCases ?? prod.totalRequiredCases ?? 0,
+                        'Given Cases': prod.totalGivenCases ?? prod.totalUsedCases ?? 0,
+                        'Balance Cases': balCases,
+                        'Rate (INR)': prod.rate || 0,
+                        'Balance Amount (INR)': balAmt,
+                        'Waiting Customers': (prod.customers || []).map((c) => c.customerName).join(', ') || '-',
+                      });
+                    });
+                  } else {
+                    rows.push({
+                      'Company Name': comp.companyName,
+                      'Product Name': '-',
+                      'Product Code': '-',
+                      'Category': '-',
+                      'Stock Cases': comp.totalStockCases ?? 0,
+                      'Given Cases': comp.totalGivenCases ?? 0,
+                      'Balance Cases': comp.totalBalanceCases ?? comp.totalPendingCases ?? 0,
+                      'Rate (INR)': 0,
+                      'Balance Amount (INR)': comp.totalBalanceAmount ?? comp.totalPendingAmount ?? 0,
+                      'Waiting Customers': (comp.customersWaitingNames || []).join(', ') || '-',
+                    });
+                  }
+                });
+                exportRowsToExcel(rows, 'Pending Company Cases', 'Pending_Company_Cases');
+              }
+            }}
+            sx={{
+              borderRadius: '8px',
+              textTransform: 'none',
+              fontWeight: 700,
+              fontSize: '12.5px',
+              borderColor: '#99F6E4',
+              color: '#0F766E',
+              backgroundColor: '#FFFFFF',
+              '&:hover': { borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
+            }}
+          >
+            Export as Excel
+          </Button>
           <Button
             variant="outlined"
             size="small"

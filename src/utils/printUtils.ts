@@ -1,4 +1,5 @@
 import type { BillPrintData } from '../components/BillPrintTemplate';
+import { getStoredTaxBasePerCase } from '../services/api';
 
 /**
  * Robust date parser supporting DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, ISO, etc.
@@ -99,15 +100,19 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     packingLabel = 'Packing Charges';
   }
 
-  // Tax calculation (Formula: 2500 * cases * 18% or specified %)
+  // Tax calculation (Formula: taxBasePerCase * cases * 18% or specified %)
   const rawTaxStr = String(bill.tax ?? '').trim();
   const taxNum = parseFloat(rawTaxStr.replace(/[^0-9.]/g, '')) || 0;
+  const taxBase =
+    typeof bill.taxBasePerCase === 'number' && bill.taxBasePerCase >= 0
+      ? bill.taxBasePerCase
+      : getStoredTaxBasePerCase();
   let taxAmt = 0;
   let taxLabel = 'Tax Amount';
   if (taxNum > 0) {
     if (rawTaxStr.includes('%') || taxNum <= 100) {
       const casesVal = parseFloat(String(bill.caseCount || '0')) || (Array.isArray(bill.products) ? bill.products.reduce((acc: number, p: any) => acc + (parseFloat(p.quantity) || 0), 0) : 0);
-      taxAmt = (2500 * casesVal * taxNum) / 100;
+      taxAmt = (taxBase * casesVal * taxNum) / 100;
       taxLabel = `Tax Amount (${taxNum}%)`;
     } else {
       taxAmt = taxNum;
@@ -2355,13 +2360,17 @@ export const generatePerformaHtml = (performa: any): string => {
 
   const rawTax = String(performa.tax ?? '').trim();
   const taxNum = parseFloat(rawTax.replace(/[^0-9.]/g, '')) || 0;
+  const pfTaxBase =
+    typeof performa.taxBasePerCase === 'number' && performa.taxBasePerCase >= 0
+      ? performa.taxBasePerCase
+      : getStoredTaxBasePerCase();
   let taxAmt = 0;
   if (performa.taxAmount !== undefined && Number(performa.taxAmount) > 0) {
     taxAmt = Number(performa.taxAmount);
   } else if (taxNum > 0) {
     if (rawTax.includes('%') || taxNum <= 100) {
       const casesVal = Number(performa.totalRequiredCases) || (performa.products || []).reduce((acc: number, p: any) => acc + (Number(p.requiredCases) || 0), 0);
-      taxAmt = (2500 * casesVal * taxNum) / 100;
+      taxAmt = (pfTaxBase * casesVal * taxNum) / 100;
     } else {
       taxAmt = taxNum;
     }

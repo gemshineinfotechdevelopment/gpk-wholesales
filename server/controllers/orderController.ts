@@ -1,4 +1,4 @@
-import type { Request, Response, NextFunction } from 'express';
+ import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { CustomerOrder, type IOrderItem } from '../models/CustomerOrder';
 import { Customer } from '../models/Customer';
@@ -253,9 +253,36 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
 
     const isRejectedStatus = status === 'REJECTED';
 
-    const order = await CustomerOrder.findById(req.params.id);
+    let order = mongoose.Types.ObjectId.isValid(String(req.params.id))
+      ? await CustomerOrder.findById(req.params.id)
+      : null;
+
     if (!order) {
-      res.status(404).json({ success: false, error: 'Order not found' });
+      order = await CustomerOrder.findOne({
+        $or: [{ performaId: String(req.params.id) }, { performaNumber: String(req.params.id) }],
+      });
+    }
+
+    if (!order) {
+      const performaFallback = mongoose.Types.ObjectId.isValid(String(req.params.id))
+        ? await Performa.findById(req.params.id)
+        : null;
+
+      if (!performaFallback) {
+        res.status(404).json({ success: false, error: 'Order not found' });
+        return;
+      }
+
+      const updateFields: any = { orderStatus: status };
+      if (isRejectedStatus) {
+        updateFields.isApproved = false;
+        updateFields.approvedForAdmin = false;
+        updateFields.status = 'CANCELLED';
+      } else if (performaFallback.status === 'CANCELLED') {
+        updateFields.status = 'ACTIVE';
+      }
+      const updatedPf = await Performa.findByIdAndUpdate(performaFallback._id, updateFields, { new: true });
+      res.status(200).json({ success: true, message: `Order status updated to ${status}`, data: updatedPf });
       return;
     }
 
@@ -274,12 +301,17 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
         updateFields.isApproved = false;
         updateFields.approvedForAdmin = false;
         updateFields.status = 'CANCELLED';
-      } else if (order.approvedForAdmin) {
-        updateFields.isApproved = true;
-        updateFields.approvedForAdmin = true;
-        updateFields.status = 'ACTIVE';
+      } else {
+        if (order.approvedForAdmin) {
+          updateFields.isApproved = true;
+          updateFields.approvedForAdmin = true;
+        }
+        await Performa.findOneAndUpdate(
+          { ...pfQuery, status: 'CANCELLED' },
+          { status: 'ACTIVE' }
+        ).catch(() => { });
       }
-      await Performa.findOneAndUpdate(pfQuery, updateFields).catch(() => {});
+      await Performa.findOneAndUpdate(pfQuery, updateFields).catch(() => { });
     }
 
     res.status(200).json({ success: true, message: `Order status updated to ${status}`, data: order });
@@ -310,7 +342,7 @@ export const updateOrderApproval = async (req: Request, res: Response, next: Nex
       await Performa.findByIdAndUpdate(order.performaId, {
         isApproved: isApproved,
         approvedForAdmin: isApproved,
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     res.status(200).json({
@@ -333,7 +365,7 @@ export const deleteOrder = async (req: Request, res: Response, next: NextFunctio
 
     // Optionally also remove linked performa if pending
     if (order.performaId) {
-      await Performa.findByIdAndDelete(order.performaId).catch(() => {});
+      await Performa.findByIdAndDelete(order.performaId).catch(() => { });
     }
 
     res.status(200).json({ success: true, message: 'Order deleted successfully', data: {} });

@@ -32,8 +32,10 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import { CustomersApi, AccountsApi } from '../services/api';
 import { printCustomerListDirectly } from '../utils/printUtils';
+import { exportRowsToExcel } from '../utils/excelUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
 import { INDIAN_STATES, TAX_ID_TYPES } from '../utils/indianStates';
@@ -64,12 +66,16 @@ export interface Customer {
 
 interface CustomersPageProps {
   onAddNew?: () => void;
+  onEditCustomer?: (customer: Customer) => void;
+  refreshKey?: number;
   onSelectCustomerForParticular?: (customerName: string, subTab?: 'Account Details' | 'Create Particular') => void;
   userRole?: 'superadmin' | 'admin' | 'user';
 }
 
 export const CustomersPage: FC<CustomersPageProps> = ({
   onAddNew,
+  onEditCustomer,
+  refreshKey,
   onSelectCustomerForParticular,
   userRole = 'admin',
 }) => {
@@ -117,7 +123,24 @@ export const CustomersPage: FC<CustomersPageProps> = ({
 
   useEffect(() => {
     fetchCustomers();
-  }, []);
+  }, [refreshKey]);
+
+  const handleExportExcel = () => {
+    const rows = filteredCustomers.map((cust, idx) => ({
+      'S.No': idx + 1,
+      'Customer Code': cust.idCode || '-',
+      'Customer Name': cust.name || '',
+      'Mobile': cust.mobile || '-',
+      'State': cust.state || '-',
+      'Tax ID Type': cust.taxIdType || 'GSTIN',
+      'Tax ID Number': cust.taxIdNumber || cust.gst || '-',
+      'Address': cust.address || '-',
+      'Pending Due (INR)': Number(cust.pendingDue || 0),
+      'Available Advance (INR)': Number(cust.availableAdvance || 0),
+      'Status': cust.status || 'SETTLED',
+    }));
+    exportRowsToExcel(rows, 'Customers', 'Customers_List');
+  };
 
   const handleOpenEdit = (customer: Customer) => {
     setEditingCustomer(customer);
@@ -337,6 +360,33 @@ export const CustomersPage: FC<CustomersPageProps> = ({
               }}
             />
           </Box>
+
+          {/* Export Excel Button */}
+          <Button
+            variant="outlined"
+            onClick={handleExportExcel}
+            startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 18 }} />}
+            sx={{
+              backgroundColor: '#FFFFFF',
+              color: '#0F766E',
+              borderColor: '#99F6E4',
+              height: '38px',
+              px: 1.8,
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontWeight: 700,
+              textTransform: 'none',
+              letterSpacing: '-0.01em',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+              '&:hover': {
+                backgroundColor: '#F0FDFA',
+                borderColor: '#0F766E',
+              },
+            }}
+          >
+            Export as Excel
+          </Button>
 
           {/* Print Customers List Button with Date Range Filter */}
           <Button
@@ -844,7 +894,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({
                           <Tooltip title="Edit Customer" arrow>
                             <IconButton
                               size="small"
-                              onClick={() => handleOpenEdit(customer)}
+                              onClick={() => (onEditCustomer ? onEditCustomer(customer) : handleOpenEdit(customer))}
                               sx={{
                                 color: '#64748B',
                                 backgroundColor: '#F8FAFC',

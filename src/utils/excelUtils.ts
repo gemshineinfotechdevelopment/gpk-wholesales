@@ -159,3 +159,34 @@ export const downloadSampleProductsTemplate = (): void => {
 
   XLSX.writeFile(workbook, 'Product_Upload_Template.xlsx');
 };
+
+/**
+ * Generic Excel export helper that auto-sizes columns and downloads a .xlsx workbook.
+ */
+export const exportRowsToExcel = (
+  rows: Record<string, any>[],
+  sheetName: string,
+  fileNamePrefix: string
+): void => {
+  if (!rows || rows.length === 0) {
+    alert('No data available to export.');
+    return;
+  }
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const keys = Object.keys(rows[0] || {});
+  worksheet['!cols'] = keys.map((key) => {
+    const maxLen = rows.reduce((max, r) => {
+      const valStr = r[key] !== undefined && r[key] !== null ? String(r[key]) : '';
+      return Math.max(max, valStr.length);
+    }, key.length);
+    return { wch: Math.min(Math.max(maxLen + 3, 10), 45) };
+  });
+
+  const workbook = XLSX.utils.book_new();
+  const safeSheetName = String(sheetName || 'Data').replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'Data';
+  XLSX.utils.book_append_sheet(workbook, worksheet, safeSheetName);
+
+  const dateTag = new Date().toISOString().split('T')[0];
+  XLSX.writeFile(workbook, `${fileNamePrefix}_${dateTag}.xlsx`);
+};

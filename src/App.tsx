@@ -51,7 +51,7 @@ function App() {
     if (isCustomer) {
       return (saved === 'All Performa' || saved === 'Product') ? saved : 'Particulars';
     }
-    if (saved === 'Settings' && currentUser?.role !== 'superadmin') {
+    if (saved === 'Settings' && currentUser?.role === 'user') {
       return 'Customers';
     }
     return validTabs.includes(saved) ? saved : 'Customers';
@@ -78,6 +78,13 @@ function App() {
   const [performaInitialSubTab, setPerformaInitialSubTab] = useState<'Create Performa' | 'Customer Performa List'>('Create Performa');
   const [particularNavKey, setParticularNavKey] = useState(0);
   const [performaNavKey, setPerformaNavKey] = useState(0);
+  const [editPerformaTargetId, setEditPerformaTargetId] = useState<string | null>(null);
+  const [editPerformaNavKey, setEditPerformaNavKey] = useState(0);
+  const [editingCompany, setEditingCompany] = useState<any | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<any | null>(null);
+  const [editingCustomerOrigin, setEditingCustomerOrigin] = useState<'Customers' | 'All Customers'>('Customers');
+  const [companiesRefreshKey, setCompaniesRefreshKey] = useState(0);
+  const [customersRefreshKey, setCustomersRefreshKey] = useState(0);
   const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>(() => ({
     [activeTab]: true,
   }));
@@ -132,10 +139,19 @@ function App() {
     if (currentUser?.role === 'user' && tab !== 'Particulars' && tab !== 'All Performa' && tab !== 'Product') {
       return;
     }
-    if (tab === 'Settings' && currentUser?.role !== 'superadmin') {
+    if (tab === 'Settings' && currentUser?.role === 'user') {
       return;
     }
     activateTab(tab);
+  };
+
+  const handleEditPerformaOnPage = (performaId: string) => {
+    if (!performaId) return;
+    setEditPerformaTargetId(performaId);
+    setEditPerformaNavKey((k) => k + 1);
+    setPerformaInitialSubTab('Create Performa');
+    setPerformaNavKey((k) => k + 1);
+    activateTab('Performa');
   };
 
   const handleSetCompanySubView = (view: 'list' | 'add') => {
@@ -198,6 +214,9 @@ function App() {
                 initialCustomerName={effectiveCustomerName}
                 initialSubTab={performaInitialSubTab}
                 navigationKey={performaNavKey}
+                initialEditPerformaId={editPerformaTargetId}
+                editNavKey={editPerformaNavKey}
+                onClearEditPerforma={() => setEditPerformaTargetId(null)}
                 isActive={activeTab === 'Performa'}
                 onNavigateAllPerforma={() => handleSelectTab('All Performa')}
                 onSelectCustomerForBill={handleCustomerSelectedForParticular}
@@ -211,10 +230,12 @@ function App() {
             <Box sx={{ display: activeTab === 'All Performa' ? 'block' : 'none' }}>
               <AllPerformaPage
                 onAddNewPerforma={() => {
+                  setEditPerformaTargetId(null);
                   setPerformaInitialSubTab('Create Performa');
                   setPerformaNavKey((k) => k + 1);
                   activateTab('Performa');
                 }}
+                onEditPerforma={(performa) => handleEditPerformaOnPage(performa?._id || performa)}
                 onSelectCustomerForBill={handleCustomerSelectedForParticular}
                 customerFilter={currentUser?.role === 'user' ? effectiveCustomerName : undefined}
                 userRole={currentUser?.role}
@@ -227,6 +248,7 @@ function App() {
             <Box sx={{ display: activeTab === 'Pending Cases' ? 'block' : 'none' }}>
               <PendingCasesPage
                 onSelectCustomerForBill={handleCustomerSelectedForParticular}
+                onEditPerforma={(performaId) => handleEditPerformaOnPage(performaId)}
                 onNavigateToCustomerPerforma={(custName) => {
                   setSelectedCustomerName(custName);
                   setPerformaInitialSubTab('Customer Performa List');
@@ -271,12 +293,33 @@ function App() {
             <Box sx={{ display: activeTab === 'Company' ? 'block' : 'none' }}>
               {companySubView === 'add' ? (
                 <AddCompanyPage
-                  onCancel={() => handleSetCompanySubView('list')}
-                  onSubmitSuccess={() => handleSetCompanySubView('list')}
-                  onNavigateCompanies={() => handleSetCompanySubView('list')}
+                  editingCompany={editingCompany}
+                  onCancel={() => {
+                    setEditingCompany(null);
+                    handleSetCompanySubView('list');
+                  }}
+                  onSubmitSuccess={() => {
+                    setEditingCompany(null);
+                    setCompaniesRefreshKey((k) => k + 1);
+                    handleSetCompanySubView('list');
+                  }}
+                  onNavigateCompanies={() => {
+                    setEditingCompany(null);
+                    handleSetCompanySubView('list');
+                  }}
                 />
               ) : (
-                <CompaniesPage onAddCompany={() => handleSetCompanySubView('add')} />
+                <CompaniesPage
+                  refreshKey={companiesRefreshKey}
+                  onAddCompany={() => {
+                    setEditingCompany(null);
+                    handleSetCompanySubView('add');
+                  }}
+                  onEditCompany={(company) => {
+                    setEditingCompany(company);
+                    handleSetCompanySubView('add');
+                  }}
+                />
               )}
             </Box>
           )}
@@ -285,7 +328,16 @@ function App() {
           {visitedTabs['All Customers'] && currentUser?.role !== 'user' && (
             <Box sx={{ display: activeTab === 'All Customers' ? 'block' : 'none' }}>
               <AllCustomersPage
+                refreshKey={customersRefreshKey}
                 onAddNewCustomer={() => {
+                  setEditingCustomer(null);
+                  setEditingCustomerOrigin('All Customers');
+                  handleSetCustomerSubView('add');
+                  activateTab('Customers');
+                }}
+                onEditCustomer={(customer) => {
+                  setEditingCustomer(customer);
+                  setEditingCustomerOrigin('All Customers');
                   handleSetCustomerSubView('add');
                   activateTab('Customers');
                 }}
@@ -300,12 +352,36 @@ function App() {
             <Box sx={{ display: activeTab === 'Customers' ? 'block' : 'none' }}>
               {customerSubView === 'add' ? (
                 <AddCustomerPage
-                  onCancel={() => handleSetCustomerSubView('list')}
-                  onSubmitSuccess={() => handleSetCustomerSubView('list')}
+                  editingCustomer={editingCustomer}
+                  onCancel={() => {
+                    setEditingCustomer(null);
+                    handleSetCustomerSubView('list');
+                    if (editingCustomerOrigin === 'All Customers') {
+                      activateTab('All Customers');
+                    }
+                  }}
+                  onSubmitSuccess={() => {
+                    setEditingCustomer(null);
+                    setCustomersRefreshKey((k) => k + 1);
+                    handleSetCustomerSubView('list');
+                    if (editingCustomerOrigin === 'All Customers') {
+                      activateTab('All Customers');
+                    }
+                  }}
                 />
               ) : (
                 <CustomersPage
-                  onAddNew={() => handleSetCustomerSubView('add')}
+                  refreshKey={customersRefreshKey}
+                  onAddNew={() => {
+                    setEditingCustomer(null);
+                    setEditingCustomerOrigin('Customers');
+                    handleSetCustomerSubView('add');
+                  }}
+                  onEditCustomer={(customer) => {
+                    setEditingCustomer(customer);
+                    setEditingCustomerOrigin('Customers');
+                    handleSetCustomerSubView('add');
+                  }}
                   onSelectCustomerForParticular={handleCustomerSelectedForParticular}
                   userRole={currentUser?.role}
                 />
@@ -313,8 +389,8 @@ function App() {
             </Box>
           )}
 
-          {/* Settings Tab (Super Admin only) */}
-          {visitedTabs['Settings'] && currentUser?.role === 'superadmin' && (
+          {/* Settings Tab (Admin & Super Admin) */}
+          {visitedTabs['Settings'] && currentUser?.role !== 'user' && (
             <Box sx={{ display: activeTab === 'Settings' ? 'block' : 'none' }}>
               <SettingsPage currentUser={currentUser} />
             </Box>

@@ -16,6 +16,7 @@ export interface ISetting extends Document {
   branchName?: string;
   upiId?: string;
   billTerms?: string;
+  taxBasePerCase?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +42,7 @@ const SettingSchema: Schema = new Schema(
       default: '1. Goods once sold cannot be taken back.\n2. Subject to Sivakasi Jurisdiction.',
       trim: true,
     },
+    taxBasePerCase: { type: Number, default: 2500, min: 0 },
   },
   { timestamps: true }
 );

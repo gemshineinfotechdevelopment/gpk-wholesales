@@ -25,8 +25,10 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ModeEditOutlineRoundedIcon from '@mui/icons-material/ModeEditOutlineRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import { CompaniesApi } from '../services/api';
 import { printCompaniesListDirectly } from '../utils/printUtils';
+import { exportRowsToExcel } from '../utils/excelUtils';
 
 export interface Company {
   _id?: string;
@@ -43,9 +45,15 @@ export interface Company {
 
 interface CompaniesPageProps {
   onAddCompany?: () => void;
+  onEditCompany?: (company: Company) => void;
+  refreshKey?: number;
 }
 
-export const CompaniesPage: FC<CompaniesPageProps> = ({ onAddCompany }) => {
+export const CompaniesPage: FC<CompaniesPageProps> = ({
+  onAddCompany,
+  onEditCompany,
+  refreshKey,
+}) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +83,18 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({ onAddCompany }) => {
 
   useEffect(() => {
     fetchCompanies();
-  }, []);
+  }, [refreshKey]);
+
+  const handleExportExcel = () => {
+    const rows = filteredCompanies.map((comp, idx) => ({
+      'S.No': idx + 1,
+      'Company Name': comp.name || '',
+      'Phone Number': comp.phone || '-',
+      'GSTIN': comp.gstin || '-',
+      'Address': comp.address || '-',
+    }));
+    exportRowsToExcel(rows, 'Companies', 'Companies_List');
+  };
 
   const handleOpenEdit = (company: Company) => {
     setEditingCompany(company);
@@ -224,6 +243,33 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({ onAddCompany }) => {
               }}
             />
           </Box>
+
+          {/* Export Excel Button */}
+          <Button
+            variant="outlined"
+            onClick={handleExportExcel}
+            startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 18 }} />}
+            sx={{
+              backgroundColor: '#FFFFFF',
+              color: '#0F766E',
+              borderColor: '#99F6E4',
+              height: '38px',
+              px: 1.8,
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontWeight: 700,
+              textTransform: 'none',
+              letterSpacing: '-0.01em',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+              '&:hover': {
+                backgroundColor: '#F0FDFA',
+                borderColor: '#0F766E',
+              },
+            }}
+          >
+            Export as Excel
+          </Button>
 
           {/* Print Companies List Button */}
           <Button
@@ -519,7 +565,7 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({ onAddCompany }) => {
                           <Tooltip title="Edit Company" arrow>
                             <IconButton
                               size="small"
-                              onClick={() => handleOpenEdit(company)}
+                              onClick={() => (onEditCompany ? onEditCompany(company) : handleOpenEdit(company))}
                               sx={{
                                 color: '#64748B',
                                 backgroundColor: '#F8FAFC',

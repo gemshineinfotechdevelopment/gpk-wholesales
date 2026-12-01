@@ -48,6 +48,7 @@ export interface IPerforma extends Document {
   packingAmount?: number;
   tax?: string | number;
   taxAmount?: number;
+  taxBasePerCase?: number;
   totalAllocatedAmount: number;
   totalUsedAmount: number;
   totalRemainingAmount: number;
@@ -110,6 +111,7 @@ const PerformaSchema: Schema = new Schema(
     packingAmount: { type: Number, default: 0 },
     tax: { type: String, trim: true, default: '0' },
     taxAmount: { type: Number, default: 0 },
+    taxBasePerCase: { type: Number, default: 2500 },
     totalAllocatedAmount: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },
     totalUsedAmount: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },
     totalRemainingAmount: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },

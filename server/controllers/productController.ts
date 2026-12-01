@@ -1,15 +1,48 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Product } from '../models/Product';
 
+/**
+ * Ensures all products have contiguous 1, 2, 3... serial numbers without gaps.
+ */
+const resequenceProductSlNos = async (): Promise<void> => {
+  const allProducts = await Product.find({}, '_id slNo')
+    .sort({ slNo: 1, createdAt: 1, _id: 1 })
+    .lean();
+
+  const ops: any[] = [];
+  allProducts.forEach((prod: any, idx: number) => {
+    const expected = idx + 1;
+    if (prod.slNo !== expected) {
+      ops.push({
+        updateOne: {
+          filter: { _id: prod._id },
+          update: { $set: { slNo: expected } },
+        },
+      });
+    }
+  });
+
+  if (ops.length > 0) {
+    await Product.bulkWrite(ops);
+  }
+};
+
 export const getProducts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { company } = req.query;
     const query: any = {};
-    if (company && typeof company === 'string' && company.trim() && company.trim().toUpperCase() !== 'ALL') {
-      const escaped = company.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const hasCompanyFilter = Boolean(
+      company && typeof company === 'string' && company.trim() && company.trim().toUpperCase() !== 'ALL'
+    );
+    if (hasCompanyFilter) {
+      const escaped = String(company).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.company = { $regex: new RegExp(`^${escaped}$`, 'i') };
     }
-    const products = await Product.find(query).sort({ slNo: 1, createdAt: 1 });
+    let products = await Product.find(query).sort({ slNo: 1, createdAt: 1, _id: 1 });
+    if (!hasCompanyFilter && products.some((p, idx) => p.slNo !== idx + 1)) {
+      await resequenceProductSlNos();
+      products = await Product.find(query).sort({ slNo: 1, createdAt: 1, _id: 1 });
+    }
     res.status(200).json({ success: true, count: products.length, data: products });
   } catch (error) {
     next(error);
@@ -31,7 +64,12 @@ export const getProductById = async (req: Request, res: Response, next: NextFunc
 
 export const createProduct = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const product = await Product.create(req.body);
+    await resequenceProductSlNos();
+    const count = await Product.countDocuments();
+    const product = await Product.create({
+      ...req.body,
+      slNo: count + 1,
+    });
     res.status(201).json({ success: true, data: product });
   } catch (error) {
     next(error);
@@ -61,6 +99,7 @@ export const deleteProduct = async (req: Request, res: Response, next: NextFunct
       res.status(404).json({ success: false, error: 'Product not found' });
       return;
     }
+    await resequenceProductSlNos();
     res.status(200).json({ success: true, data: {} });
   } catch (error) {
     next(error);
@@ -77,10 +116,16 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
       return;
     }
 
-    const lastProduct = await Product.findOne().sort({ slNo: -1 }).select('slNo').lean();
-    let currentSlNo = (lastProduct && typeof lastProduct.slNo === 'number') ? lastProduct.slNo : 0;
+    const validItems = items.filter((item: any) => String(item.name || '').trim().length > 0);
+    if (validItems.length === 0) {
+      res.status(400).json({ success: false, error: 'No valid products with names found' });
+      return;
+    }
 
-    const toInsert = items.map((item: any) => {
+    await resequenceProductSlNos();
+    let currentSlNo = await Product.countDocuments();
+
+    const toInsert = validItems.map((item: any) => {
       currentSlNo++;
       return {
         slNo: currentSlNo,
@@ -92,12 +137,7 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
         caseCount: Number(item.caseCount ?? item.case ?? item.cases) || 0,
         company: (item.company || company || '').trim(),
       };
-    }).filter((item: any) => item.name.length > 0);
-
-    if (toInsert.length === 0) {
-      res.status(400).json({ success: false, error: 'No valid products with names found' });
-      return;
-    }
+    });
 
     const created = await Product.insertMany(toInsert);
     res.status(201).json({ success: true, count: created.length, data: created });

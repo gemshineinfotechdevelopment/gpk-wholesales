@@ -21,6 +21,7 @@ export interface IParticular extends Document {
   packing: string;
   billNo: string;
   tax: string;
+  taxBasePerCase?: number;
   amount: string;
   total: string;
   date: string;
@@ -59,6 +60,7 @@ const ParticularSchema: Schema = new Schema(
     packing: { type: String, default: '' },
     billNo: { type: String, required: true, trim: true },
     tax: { type: String, default: '' },
+    taxBasePerCase: { type: Number, default: 2500 },
     amount: { type: String, default: '0.00' },
     total: { type: String, default: '0.00' },
     date: { type: String, required: true },

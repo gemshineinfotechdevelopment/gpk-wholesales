@@ -1,4 +1,5 @@
 import React from 'react';
+import { getStoredTaxBasePerCase } from '../services/api';
 
 export interface PerformaPrintProduct {
   productCode?: string;
@@ -50,6 +51,7 @@ export interface PerformaPrintData {
   packingAmount?: number;
   tax?: string | number;
   taxAmount?: number;
+  taxBasePerCase?: number;
   totalAllocatedAmount: number;
   totalUsedAmount?: number;
   totalRemainingAmount?: number;
@@ -113,16 +115,20 @@ export const PerformaPrintTemplate: React.FC<PerformaPrintTemplateProps> = ({ pe
     }
   }
 
-  // Tax calculation (Formula: 2500 * cases * 18% or specified %)
+  // Tax calculation (Formula: taxBasePerCase * cases * 18% or specified %)
   const rawTax = String(performa.tax ?? '').trim();
   const taxNum = parseFloat(rawTax.replace(/[^0-9.]/g, '')) || 0;
+  const taxBase =
+    typeof performa.taxBasePerCase === 'number' && performa.taxBasePerCase >= 0
+      ? performa.taxBasePerCase
+      : getStoredTaxBasePerCase();
   let taxAmt = 0;
   if (performa.taxAmount !== undefined && Number(performa.taxAmount) > 0) {
     taxAmt = Number(performa.taxAmount);
   } else if (taxNum > 0) {
     if (rawTax.includes('%') || taxNum <= 100) {
       const casesVal = Number(performa.totalRequiredCases) || (performa.products || []).reduce((acc: number, p: any) => acc + (Number(p.requiredCases) || 0), 0);
-      taxAmt = (2500 * casesVal * taxNum) / 100;
+      taxAmt = (taxBase * casesVal * taxNum) / 100;
     } else {
       taxAmt = taxNum;
     }

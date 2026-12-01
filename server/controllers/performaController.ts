@@ -6,7 +6,13 @@ import { Customer } from '../models/Customer';
 import { Company } from '../models/Company';
 import { Particular } from '../models/Particular';
 import { CustomerOrder } from '../models/CustomerOrder';
+import { Setting } from '../models/Setting';
 import { escapeRegex } from '../utils/ledgerUtils';
+
+const getConfiguredTaxBasePerCase = async (): Promise<number> => {
+  const s = await Setting.findOne().select('taxBasePerCase').lean();
+  return typeof s?.taxBasePerCase === 'number' && s.taxBasePerCase >= 0 ? s.taxBasePerCase : 2500;
+};
 import { getNextCustomerIdCode } from './customerController';
 import { getCustomerPerformaSummary, calculatePendingCasesData } from '../services/performaConsumptionService';
 
@@ -40,8 +46,13 @@ export const getPerformas = async (req: Request, res: Response, next: NextFuncti
       ];
     }
 
-    if (status && typeof status === 'string' && status.trim() !== '' && status.toUpperCase() !== 'ALL') {
-      filter.status = status.toUpperCase();
+    const requestedStatus =
+      status && typeof status === 'string' && status.trim() !== '' && status.toUpperCase() !== 'ALL'
+        ? status.trim().toUpperCase()
+        : '';
+    const isOrderStatusFilter = ['PENDING', 'SEEN', 'VERIFIED', 'SENT', 'COMPLETED', 'REJECTED'].includes(requestedStatus);
+    if (requestedStatus && !isOrderStatusFilter) {
+      filter.status = requestedStatus;
     }
 
     if (source && typeof source === 'string' && source.trim() !== '' && source.toUpperCase() !== 'ALL') {
@@ -157,7 +168,7 @@ export const getPerformas = async (req: Request, res: Response, next: NextFuncti
     let totalRemainingAdvance = 0;
     let totalRequiredCases = 0;
 
-    // Fetch linked customer orders to enrich orderStatus
+    // Fetch linked customer orders to enrich orderStatus, orderId, and approvedForAdmin
     const performaIds = performas.map((p: any) => String(p._id));
     const performaNumbers = performas.map((p: any) => p.performaNumber).filter(Boolean);
     const linkedOrders = await CustomerOrder.find({
@@ -165,12 +176,22 @@ export const getPerformas = async (req: Request, res: Response, next: NextFuncti
         { performaId: { $in: performaIds } },
         { performaNumber: { $in: performaNumbers } },
       ],
-    }).select('status performaId performaNumber').lean();
+    }).select('status performaId performaNumber approvedForAdmin').lean();
 
     const orderStatusMap = new Map<string, string>();
+    const orderIdMap = new Map<string, string>();
+    const orderApprovalMap = new Map<string, boolean>();
     linkedOrders.forEach((o: any) => {
-      if (o.performaId) orderStatusMap.set(String(o.performaId), o.status);
-      if (o.performaNumber) orderStatusMap.set(o.performaNumber, o.status);
+      if (o.performaId) {
+        orderStatusMap.set(String(o.performaId), o.status);
+        orderIdMap.set(String(o.performaId), String(o._id));
+        orderApprovalMap.set(String(o.performaId), Boolean(o.approvedForAdmin));
+      }
+      if (o.performaNumber) {
+        orderStatusMap.set(o.performaNumber, o.status);
+        orderIdMap.set(o.performaNumber, String(o._id));
+        orderApprovalMap.set(o.performaNumber, Boolean(o.approvedForAdmin));
+      }
     });
 
     const enrichedPerformas = performas.map((p: any) => {
@@ -187,13 +208,23 @@ export const getPerformas = async (req: Request, res: Response, next: NextFuncti
         orderStatusMap.get(String(p._id)) ||
         (p.performaNumber ? orderStatusMap.get(p.performaNumber) : undefined) ||
         (isCustomerOrder ? 'PENDING' : undefined);
+      const resolvedOrderId =
+        (p.orderId ? String(p.orderId) : undefined) ||
+        orderIdMap.get(String(p._id)) ||
+        (p.performaNumber ? orderIdMap.get(p.performaNumber) : undefined);
+      const resolvedApprovedForAdmin =
+        orderApprovalMap.has(String(p._id))
+          ? orderApprovalMap.get(String(p._id))
+          : p.performaNumber && orderApprovalMap.has(p.performaNumber)
+          ? orderApprovalMap.get(p.performaNumber)
+          : p.approvedForAdmin;
 
       const adv =
         Number(p.advanceAmount) > 0
           ? Number(Number(p.advanceAmount).toFixed(2))
           : Number(p.totalAdvanceReceived) > 0
-          ? Number(Number(p.totalAdvanceReceived).toFixed(2))
-          : (custSummary?.totalAdvanceReceived ?? custSummary?.initialAdvance ?? 0);
+            ? Number(Number(p.totalAdvanceReceived).toFixed(2))
+            : (custSummary?.totalAdvanceReceived ?? custSummary?.initialAdvance ?? 0);
 
       const performaTotalValue = Number((p.totalAllocatedAmount || 0).toFixed(2));
       const balanceAmount = Math.max(0, Number((performaTotalValue - adv).toFixed(2)));
@@ -216,24 +247,50 @@ export const getPerformas = async (req: Request, res: Response, next: NextFuncti
         remainingAdvanceAmount: custSummary?.availableAmount ?? (p.remainingAdvanceAmount || adv),
         balanceAmount,
         orderStatus: resolvedOrderStatus,
+        orderId: resolvedOrderId,
+        approvedForAdmin: resolvedApprovedForAdmin,
         customerPendingAmount: balanceAmount,
         performaRemainingAmount: balanceAmount,
         customerBills: [],
       };
     });
 
+    const finalPerformas = isOrderStatusFilter
+      ? enrichedPerformas.filter((ep: any) => {
+          const raw = (ep.orderStatus || '').toUpperCase();
+          const effectiveSt = ['PENDING', 'SEEN', 'VERIFIED', 'SENT', 'COMPLETED', 'REJECTED'].includes(raw)
+            ? raw
+            : ep.status === 'CANCELLED'
+            ? 'REJECTED'
+            : ep.status === 'COMPLETED'
+            ? 'COMPLETED'
+            : 'PENDING';
+          return effectiveSt === requestedStatus;
+        })
+      : enrichedPerformas;
+
+    const finalTotalAdvance = isOrderStatusFilter
+      ? finalPerformas.reduce((acc: number, ep: any) => acc + (Number(ep.advanceAmount) || 0), 0)
+      : totalAdvance;
+    const finalTotalRemainingAdvance = isOrderStatusFilter
+      ? finalPerformas.reduce((acc: number, ep: any) => acc + (Number(ep.totalAvailableAmount) || 0), 0)
+      : totalRemainingAdvance;
+    const finalTotalRequiredCases = isOrderStatusFilter
+      ? finalPerformas.reduce((acc: number, ep: any) => acc + (Number(ep.totalRequiredCases) || 0), 0)
+      : totalRequiredCases;
+
     res.status(200).json({
       success: true,
-      count: enrichedPerformas.length,
-      data: enrichedPerformas,
+      count: finalPerformas.length,
+      data: finalPerformas,
       summary: {
-        totalPerformas: enrichedPerformas.length,
-        totalAdvance: Number(totalAdvance.toFixed(2)),
+        totalPerformas: finalPerformas.length,
+        totalAdvance: Number(finalTotalAdvance.toFixed(2)),
         totalUsedAdvance: 0,
-        totalRemainingAdvance: Number(totalRemainingAdvance.toFixed(2)),
-        totalRequiredCases,
+        totalRemainingAdvance: Number(finalTotalRemainingAdvance.toFixed(2)),
+        totalRequiredCases: finalTotalRequiredCases,
         totalUsedCases: 0,
-        totalRemainingCases: totalRequiredCases,
+        totalRemainingCases: finalTotalRequiredCases,
       },
     });
   } catch (error) {
@@ -271,6 +328,28 @@ export const getPerformaById = async (req: Request, res: Response, next: NextFun
 
     const summary = await getCustomerPerformaSummary(String(performa.customerId || performa.customerSnapshot?.name));
 
+    const isCustomerOrder =
+      performa.createdBy === 'Customer Order' ||
+      (performa.notes && /Customer Online Order/i.test(performa.notes));
+    let resolvedOrderStatus = performa.orderStatus;
+    let resolvedOrderId = performa.orderId ? String(performa.orderId) : undefined;
+    let resolvedApprovedForAdmin = performa.approvedForAdmin;
+    if (isCustomerOrder) {
+      const linkedOrder = await CustomerOrder.findOne({
+        $or: [
+          { performaId: String(performa._id) },
+          ...(performa.performaNumber ? [{ performaNumber: performa.performaNumber }] : []),
+        ],
+      }).select('status approvedForAdmin').lean();
+      if (linkedOrder) {
+        resolvedOrderStatus = resolvedOrderStatus || linkedOrder.status;
+        resolvedOrderId = resolvedOrderId || String(linkedOrder._id);
+        resolvedApprovedForAdmin = Boolean(linkedOrder.approvedForAdmin);
+      } else {
+        resolvedOrderStatus = resolvedOrderStatus || 'PENDING';
+      }
+    }
+
     const adv = Number((performa.advanceAmount || 0).toFixed(2));
     const performaTotalValue = Number((performa.totalAllocatedAmount || 0).toFixed(2));
     const balanceAmount = summary?.balanceAmount !== undefined ? summary.balanceAmount : Math.max(0, Number((performaTotalValue - adv).toFixed(2)));
@@ -279,6 +358,9 @@ export const getPerformaById = async (req: Request, res: Response, next: NextFun
       success: true,
       data: {
         ...performa.toObject(),
+        orderStatus: resolvedOrderStatus,
+        orderId: resolvedOrderId,
+        approvedForAdmin: resolvedApprovedForAdmin,
         initialAdvance: summary?.initialAdvance ?? adv,
         additionalCredits: summary?.additionalCredits ?? 0,
         totalAdvanceReceived: summary?.totalAdvanceReceived ?? adv,
@@ -432,11 +514,12 @@ export const createPerforma = async (req: Request, res: Response, next: NextFunc
 
     const cleanTax = String(tax || '0').trim();
     const taxNum = parseFloat(cleanTax.replace(/[^0-9.]/g, '')) || 0;
+    const taxBasePerCase = await getConfiguredTaxBasePerCase();
     let taxAmt = 0;
     if (taxNum > 0) {
       if (cleanTax.includes('%') || taxNum <= 100) {
         const totalCases = sanitizedProducts.reduce((sum, p) => sum + (parseFloat(String(p.requiredCases)) || 0), 0);
-        taxAmt = (2500 * totalCases * taxNum) / 100;
+        taxAmt = (taxBasePerCase * totalCases * taxNum) / 100;
       } else {
         taxAmt = taxNum;
       }
@@ -460,8 +543,8 @@ export const createPerforma = async (req: Request, res: Response, next: NextFunc
       uniqueCompanies.length > 0
         ? uniqueCompanies.join(', ')
         : (req.body.companyName && req.body.companyName.toLowerCase() !== 'general'
-            ? req.body.companyName
-            : customerSnapshot.companyName && customerSnapshot.companyName.toLowerCase() !== 'general'
+          ? req.body.companyName
+          : customerSnapshot.companyName && customerSnapshot.companyName.toLowerCase() !== 'general'
             ? customerSnapshot.companyName
             : req.body.companyName || customerSnapshot.companyName || '');
 
@@ -490,6 +573,7 @@ export const createPerforma = async (req: Request, res: Response, next: NextFunc
       packingAmount: packingAmt,
       tax: cleanTax,
       taxAmount: taxAmt,
+      taxBasePerCase,
       totalAllocatedAmount: finalAllocatedTotal,
       totalUsedAmount: 0,
       totalRemainingAmount: finalAllocatedTotal,
@@ -532,7 +616,11 @@ export const updatePerforma = async (req: Request, res: Response, next: NextFunc
       return;
     }
 
-    const { customerSnapshot, companyName, advanceAmount, products, date, notes, status, discount, packing, tax } = req.body;
+    const { customerSnapshot, companyName, advanceAmount, products, date, notes, status, orderStatus, discount, packing, tax } = req.body;
+
+    if (orderStatus !== undefined) {
+      existing.orderStatus = String(orderStatus).trim().toUpperCase();
+    }
 
     if (companyName !== undefined) {
       existing.companyName = companyName;
@@ -641,11 +729,12 @@ export const updatePerforma = async (req: Request, res: Response, next: NextFunc
 
     const cleanTax = String(existing.tax || '0').trim();
     const taxNum = parseFloat(cleanTax.replace(/[^0-9.]/g, '')) || 0;
+    const taxBasePerCase = await getConfiguredTaxBasePerCase();
     let taxAmt = 0;
     if (taxNum > 0) {
       if (cleanTax.includes('%') || taxNum <= 100) {
         const totalCases = existing.products.reduce((sum, p) => sum + (parseFloat(String(p.requiredCases)) || 0), 0);
-        taxAmt = (2500 * totalCases * taxNum) / 100;
+        taxAmt = (taxBasePerCase * totalCases * taxNum) / 100;
       } else {
         taxAmt = taxNum;
       }
@@ -657,6 +746,7 @@ export const updatePerforma = async (req: Request, res: Response, next: NextFunc
     existing.discountAmount = discountAmt;
     existing.packingAmount = packingAmt;
     existing.taxAmount = taxAmt;
+    existing.taxBasePerCase = taxBasePerCase;
     existing.totalAllocatedAmount = finalAlloc;
     existing.totalRemainingAmount = Math.max(0, Number((finalAlloc - existing.totalUsedAmount).toFixed(2)));
 

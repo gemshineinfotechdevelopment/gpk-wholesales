@@ -1,4 +1,5 @@
 import React from 'react';
+import { getStoredTaxBasePerCase } from '../services/api';
 
 export interface BillPrintProduct {
   particular: string;
@@ -26,6 +27,7 @@ export interface BillPrintData {
   discount?: string | number;
   packing?: string | number;
   tax?: string | number;
+  taxBasePerCase?: number;
   total?: string | number;
   pdfData?: string;
   pdfUrl?: string;
@@ -84,16 +86,20 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
     packingLabel = 'Packing Charges';
   }
 
-  // Tax calculation (Formula: 2500 * cases * 18% or specified %)
+  // Tax calculation (Formula: taxBasePerCase * cases * 18% or specified %)
   const rawTaxStr = String(bill.tax ?? '').trim();
   const cleanTax = rawTaxStr.replace(/[^0-9.]/g, '');
   const taxNum = parseFloat(cleanTax) || 0;
+  const taxBase =
+    typeof bill.taxBasePerCase === 'number' && bill.taxBasePerCase >= 0
+      ? bill.taxBasePerCase
+      : getStoredTaxBasePerCase();
   let taxAmt = 0;
   let taxLabel = 'Tax Amount';
   if (taxNum > 0) {
     if (rawTaxStr.includes('%') || taxNum <= 100) {
       const casesVal = parseFloat(String(bill.caseCount || '0')) || (Array.isArray(bill.products) ? bill.products.reduce((acc: number, p: any) => acc + (parseFloat(p.quantity) || 0), 0) : 0);
-      taxAmt = (2500 * casesVal * taxNum) / 100;
+      taxAmt = (taxBase * casesVal * taxNum) / 100;
       taxLabel = `Tax Amount (${taxNum}%)`;
     } else {
       taxAmt = taxNum;

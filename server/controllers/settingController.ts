@@ -12,7 +12,11 @@ export const getSettings = async (_req: Request, res: Response, next: NextFuncti
         email: 'info@gpkcrackers.com',
         address: 'Sivakasi, Tamil Nadu',
         city: 'Sivakasi',
+        taxBasePerCase: 2500,
       });
+    }
+    if (settings.taxBasePerCase === undefined || settings.taxBasePerCase === null) {
+      settings.taxBasePerCase = 2500;
     }
     res.status(200).json({ success: true, data: settings });
   } catch (error) {
@@ -43,6 +47,7 @@ export const updateSettings = async (req: Request, res: Response, next: NextFunc
       branchName,
       upiId,
       billTerms,
+      taxBasePerCase,
     } = req.body;
 
     if (companyName !== undefined) settings.companyName = String(companyName).trim();
@@ -60,6 +65,12 @@ export const updateSettings = async (req: Request, res: Response, next: NextFunc
     if (branchName !== undefined) settings.branchName = String(branchName).trim();
     if (upiId !== undefined) settings.upiId = String(upiId).trim();
     if (billTerms !== undefined) settings.billTerms = String(billTerms).trim();
+    if (taxBasePerCase !== undefined && taxBasePerCase !== null && taxBasePerCase !== '') {
+      const parsedTaxBase = Number(taxBasePerCase);
+      if (!isNaN(parsedTaxBase) && parsedTaxBase >= 0) {
+        settings.taxBasePerCase = parsedTaxBase;
+      }
+    }
 
     await settings.save();
     res.status(200).json({ success: true, message: 'Settings updated successfully', data: settings });

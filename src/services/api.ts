@@ -425,7 +425,20 @@ export interface AppSettings {
   branchName?: string;
   upiId?: string;
   billTerms?: string;
+  taxBasePerCase?: number;
 }
+
+export const getStoredTaxBasePerCase = (): number => {
+  try {
+    if (typeof window !== 'undefined') {
+      const val = Number(localStorage.getItem('gpk_tax_base_per_case'));
+      if (!isNaN(val) && val >= 0 && localStorage.getItem('gpk_tax_base_per_case') !== null) {
+        return val;
+      }
+    }
+  } catch {}
+  return 2500;
+};
 
 export const SettingsApi = {
   get: () => request<{ success: boolean; data: AppSettings }>('/settings'),

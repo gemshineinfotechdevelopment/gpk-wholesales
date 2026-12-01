@@ -38,9 +38,11 @@ import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { CustomersApi, AccountsApi } from '../services/api';
 import { printCustomerListDirectly } from '../utils/printUtils';
+import { exportRowsToExcel } from '../utils/excelUtils';
 import { shareLedgerOnWhatsApp } from '../utils/whatsappUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
@@ -76,12 +78,16 @@ export interface CustomerFinancial {
 
 interface AllCustomersPageProps {
   onAddNewCustomer?: () => void;
+  onEditCustomer?: (customer: CustomerFinancial) => void;
+  refreshKey?: number;
   onSelectCustomerForParticular?: (customerName: string, subTab?: 'Account Details' | 'Create Particular') => void;
   userRole?: 'superadmin' | 'admin' | 'user';
 }
 
 export const AllCustomersPage: FC<AllCustomersPageProps> = ({
   onAddNewCustomer,
+  onEditCustomer,
+  refreshKey,
   onSelectCustomerForParticular,
   userRole = 'admin',
 }) => {
@@ -130,7 +136,28 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
 
   useEffect(() => {
     fetchCustomers();
-  }, []);
+  }, [refreshKey]);
+
+  const handleExportExcel = () => {
+    const rows = filteredCustomers.map((cust, idx) => ({
+      'S.No': idx + 1,
+      'Customer Code': cust.idCode || '-',
+      'Customer Name': cust.name || '',
+      'Mobile': cust.mobile || '-',
+      'State': cust.state || '-',
+      'Tax ID Type': cust.taxIdType || 'GSTIN',
+      'Tax ID Number': cust.taxIdNumber || cust.gst || '-',
+      'Address': cust.address || '-',
+      'Total Debit / Billed (INR)': Number(cust.totalDebit || 0),
+      'Total Credit / Paid (INR)': Number(cust.totalCredit || 0),
+      'Pending Due (INR)': Number(cust.pendingDue || 0),
+      'Available Advance (INR)': Number(cust.availableAdvance || cust.availableAmount || 0),
+      'Net Balance (INR)': Number(cust.netBalance || 0),
+      'Status': cust.status || 'SETTLED',
+      'Last Transaction': cust.lastTransactionDate || '-',
+    }));
+    exportRowsToExcel(rows, 'All Customers', 'All_Customers_Ledger');
+  };
 
   // Overall Financial Aggregates
   const financialTotals = useMemo(() => {
@@ -443,6 +470,33 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
               }}
             />
           </Box>
+
+          {/* Export Excel Button */}
+          <Button
+            variant="outlined"
+            onClick={handleExportExcel}
+            startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 19 }} />}
+            sx={{
+              backgroundColor: '#FFFFFF',
+              color: '#0F766E',
+              borderColor: '#99F6E4',
+              height: '40px',
+              px: 2,
+              borderRadius: '8px',
+              fontSize: '13.5px',
+              fontWeight: 700,
+              textTransform: 'none',
+              letterSpacing: '-0.01em',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+              '&:hover': {
+                backgroundColor: '#F0FDFA',
+                borderColor: '#0F766E',
+              },
+            }}
+          >
+            Export as Excel
+          </Button>
 
           {/* Print All / Filtered Customers Report Button with Date Range Filter */}
           <Button
@@ -1348,7 +1402,7 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                           <Tooltip title="Edit Customer" arrow>
                             <IconButton
                               size="small"
-                              onClick={() => handleOpenEdit(customer)}
+                              onClick={() => (onEditCustomer ? onEditCustomer(customer) : handleOpenEdit(customer))}
                               sx={{
                                 color: '#64748B',
                                 backgroundColor: '#F8FAFC',

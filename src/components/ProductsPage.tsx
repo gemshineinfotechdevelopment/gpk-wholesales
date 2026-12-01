@@ -230,7 +230,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
         const id = editingProduct._id || editingProduct.id || '';
         await ProductsApi.update(id, payload);
       } else {
-        const nextSlNo = products.length > 0 ? Math.max(...products.map((p) => p.slNo || 0)) + 1 : 1;
+        const nextSlNo = products.length + 1;
         await ProductsApi.create({
           slNo: nextSlNo,
           ...payload,
@@ -254,7 +254,8 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
 
     try {
       await ProductsApi.delete(id);
-      setProducts((prev) => prev.filter((p) => (p._id || p.id) !== id));
+      const updatedProducts = await ProductsApi.getAll();
+      setProducts(updatedProducts || []);
     } catch (err) {
       console.error('Failed to delete product:', err);
       alert('Error deleting product');
