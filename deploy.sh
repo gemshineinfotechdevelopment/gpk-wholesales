@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # GPK Billing VPS Deployment / Update Script
-# Domain: gpk-billing.gemshine.tech
+# Domain: cracklingfireworks.com
 # Target Path: /var/www/gpk-billing
 # Usage on VPS: bash deploy.sh
 # ==============================================================================
@@ -25,8 +25,8 @@ pm2 reload ecosystem.config.cjs || pm2 start ecosystem.config.cjs
 pm2 save
 
 echo "=========================================================="
-echo "✅ Deployment completed successfully for gpk-billing.gemshine.tech!"
-echo "🌐 URL: https://gpk-billing.gemshine.tech"
+echo "✅ Deployment completed successfully for cracklingfireworks.com!"
+echo "🌐 URL: https://cracklingfireworks.com"
 echo "📊 PM2 Status: pm2 status"
 echo "📜 Logs: pm2 logs gpk-billing-api"
 echo "=========================================================="

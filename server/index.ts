@@ -37,8 +37,10 @@ const envOrigins = (process.env.CORS_ORIGIN || '')
 
 const allowedOrigins = [
   ...envOrigins,
-  'https://gpk-billing.gemshine.tech',
-  'http://gpk-billing.gemshine.tech',
+  'https://cracklingfireworks.com',
+  'http://cracklingfireworks.com',
+  'https://www.cracklingfireworks.com',
+  'http://www.cracklingfireworks.com',
   'http://localhost:5000',
   'http://127.0.0.1:5000',
   'http://localhost:5173',

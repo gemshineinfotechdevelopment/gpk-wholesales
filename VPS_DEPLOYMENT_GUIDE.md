@@ -1,6 +1,6 @@
 # GPK Billing - Complete VPS Deployment Guide (Ubuntu / Debian)
 
-- **Domain / Subdomain**: `gpk-billing.gemshine.tech`
+- **Domain / Subdomain**: `cracklingfireworks.com` (`www.cracklingfireworks.com`)
 - **Backend API Port**: `5032`
 - **Database**: Local MongoDB on VPS (`mongodb://127.0.0.1:27017/gpk_billing`)
 - **Web App Directory**: `/var/www/gpk-billing`
@@ -15,8 +15,8 @@
                       Internet (Client Browser / Mobile)
                                      │
                                      ▼
-                        [ DNS: A Record / CNAME ]
-                         gpk-billing.gemshine.tech
+                        [ DNS: A Record (@, www) ]
+                           cracklingfireworks.com
                                      │
                                      ▼
                      [ Nginx Reverse Proxy (SSL 443) ]
@@ -145,7 +145,7 @@ Ensure the following configuration:
 PORT=5032
 NODE_ENV=production
 MONGODB_URI=mongodb://127.0.0.1:27017/gpk_billing
-CORS_ORIGIN=https://gpk-billing.gemshine.tech,http://gpk-billing.gemshine.tech,http://localhost:5173
+CORS_ORIGIN=https://cracklingfireworks.com,https://www.cracklingfireworks.com,http://cracklingfireworks.com,http://www.cracklingfireworks.com,http://localhost:5173
 
 # Optional: Cloudinary credentials for bill PDF storage
 CLOUDINARY_CLOUD_NAME=your_cloud_name
@@ -202,21 +202,21 @@ curl http://127.0.0.1:5032/api/health
 
 ## 🌐 Step 7: Configure Nginx & Domain
 
-### 7.1 DNS Configuration (In your Domain Provider / Cloudflare):
-Ensure an **A Record** exists for:
-- Host / Name: `gpk-billing`
+### 7.1 DNS Configuration (In GoDaddy DNS Manager):
+Ensure **A Records** exist for both `@` and `www`:
+- Host / Name: `@` and `www`
 - Type: `A`
 - Value: `<YOUR_VPS_IP>`
-- TTL: Auto
+- TTL: `600 seconds` (or `1 Hour`)
 
 ### 7.2 Copy Nginx Site Configuration:
 ```bash
-sudo cp /var/www/gpk-billing/nginx/gpk-billing.gemshine.tech.conf /etc/nginx/sites-available/gpk-billing.gemshine.tech
+sudo cp /var/www/gpk-billing/nginx/cracklingfireworks.com.conf /etc/nginx/sites-available/cracklingfireworks.com
 ```
 
 ### 7.3 Enable the Site in Nginx:
 ```bash
-sudo ln -s /etc/nginx/sites-available/gpk-billing.gemshine.tech /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/cracklingfireworks.com /etc/nginx/sites-enabled/
 ```
 
 ### 7.4 Test and Reload Nginx:
@@ -231,7 +231,7 @@ sudo systemctl reload nginx
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d gpk-billing.gemshine.tech
+sudo certbot --nginx -d cracklingfireworks.com -d www.cracklingfireworks.com
 ```
 - Enter your email address.
 - Agree to terms (`Y`).
@@ -280,5 +280,5 @@ This single command will:
 | Port 5032 check | `curl http://127.0.0.1:5032/api/health` | Verify `server/.env` has `PORT=5032` |
 | MongoDB down | `sudo systemctl status mongod` | `sudo systemctl restart mongod` |
 | Nginx 502 Bad Gateway | `sudo tail -n 50 /var/log/nginx/error.log` | Ensure PM2 app `gpk-billing-api` is online |
-| Nginx config error | `sudo nginx -t` | Fix syntax in `/etc/nginx/sites-available/gpk-billing.gemshine.tech` |
+| Nginx config error | `sudo nginx -t` | Fix syntax in `/etc/nginx/sites-available/cracklingfireworks.com` |
 | Frontend 404 on refresh | Check `try_files $uri $uri/ /index.html;` | Included in Nginx config |
