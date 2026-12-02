@@ -920,56 +920,58 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
-          <Button
-            variant="outlined"
-            onClick={() => {
-              const statusLabels: Record<string, string> = {
-                PENDING: 'ORDER PLACED',
-                SEEN: 'SEEN',
-                VERIFIED: 'VERIFIED',
-                SENT: 'SENT / DISPATCHED',
-                COMPLETED: 'COMPLETED',
-                REJECTED: 'REJECTED',
-              };
-              const rows = performas.map((p, idx) => {
-                const performaVal = p.totalAllocatedAmount !== undefined ? p.totalAllocatedAmount : (p.performaTotalValue || 0);
-                const advAmt = Number(p.advanceAmount) > 0 ? Number(p.advanceAmount) : (Number(p.totalAdvanceReceived) > 0 ? Number(p.totalAdvanceReceived) : (Number(p.initialAdvance) || 0));
-                const balanceToPay = Math.max(0, performaVal - advAmt);
-                const stCode = getStatusDropdownValue(p);
-                return {
-                  'S.No': idx + 1,
-                  'Performa No': p.performaNumber || '',
-                  'Order Source': isCustomerOrderPerforma(p) ? 'Online Order' : 'Admin',
-                  'Date': p.date || '',
-                  'Customer Name': p.customerSnapshot?.name || '-',
-                  'Company / Brand': p.companyName || p.customerSnapshot?.companyName || '-',
-                  'Total Cases': Number(p.totalRequiredCases || p.totalCases || 0),
-                  'Performa Value (INR)': Number(performaVal),
-                  'Advance Amount (INR)': advAmt,
-                  'Balance to Pay (INR)': balanceToPay,
-                  'Status': statusLabels[stCode] || stCode,
+          {userRole !== 'user' && (
+            <Button
+              variant="outlined"
+              onClick={() => {
+                const statusLabels: Record<string, string> = {
+                  PENDING: 'ORDER PLACED',
+                  SEEN: 'SEEN',
+                  VERIFIED: 'VERIFIED',
+                  SENT: 'SENT / DISPATCHED',
+                  COMPLETED: 'COMPLETED',
+                  REJECTED: 'REJECTED',
                 };
-              });
-              exportRowsToExcel(rows, 'All Performas', 'All_Performas');
-            }}
-            startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 18 }} />}
-            sx={{
-              backgroundColor: '#FFFFFF',
-              color: '#0F766E',
-              borderColor: '#99F6E4',
-              fontWeight: 700,
-              fontSize: '13px',
-              textTransform: 'none',
-              borderRadius: '8px',
-              px: 1.8,
-              '&:hover': {
-                backgroundColor: '#F0FDFA',
-                borderColor: '#0F766E',
-              },
-            }}
-          >
-            Export as Excel
-          </Button>
+                const rows = performas.map((p, idx) => {
+                  const performaVal = p.totalAllocatedAmount !== undefined ? p.totalAllocatedAmount : (p.performaTotalValue || 0);
+                  const advAmt = Number(p.advanceAmount) > 0 ? Number(p.advanceAmount) : (Number(p.totalAdvanceReceived) > 0 ? Number(p.totalAdvanceReceived) : (Number(p.initialAdvance) || 0));
+                  const balanceToPay = Math.max(0, performaVal - advAmt);
+                  const stCode = getStatusDropdownValue(p);
+                  return {
+                    'S.No': idx + 1,
+                    'Performa No': p.performaNumber || '',
+                    'Order Source': isCustomerOrderPerforma(p) ? 'Online Order' : 'Admin',
+                    'Date': p.date || '',
+                    'Customer Name': p.customerSnapshot?.name || '-',
+                    'Company / Brand': p.companyName || p.customerSnapshot?.companyName || '-',
+                    'Total Cases': Number(p.totalRequiredCases || p.totalCases || 0),
+                    'Performa Value (INR)': Number(performaVal),
+                    'Advance Amount (INR)': advAmt,
+                    'Balance to Pay (INR)': balanceToPay,
+                    'Status': statusLabels[stCode] || stCode,
+                  };
+                });
+                exportRowsToExcel(rows, 'All Performas', 'All_Performas');
+              }}
+              startIcon={<FileDownloadRoundedIcon sx={{ fontSize: 18 }} />}
+              sx={{
+                backgroundColor: '#FFFFFF',
+                color: '#0F766E',
+                borderColor: '#99F6E4',
+                fontWeight: 700,
+                fontSize: '13px',
+                textTransform: 'none',
+                borderRadius: '8px',
+                px: 1.8,
+                '&:hover': {
+                  backgroundColor: '#F0FDFA',
+                  borderColor: '#0F766E',
+                },
+              }}
+            >
+              Export as Excel
+            </Button>
+          )}
           <Button
             variant="contained"
             disableElevation

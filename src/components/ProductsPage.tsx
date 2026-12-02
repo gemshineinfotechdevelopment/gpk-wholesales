@@ -198,11 +198,21 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
     setOpenModal(true);
   };
 
+  const resolveCompanyOptionName = (rawName?: string): string => {
+    const trimmed = (rawName || '').trim();
+    if (!trimmed) return '';
+    const matched = companies.find(
+      (c) => (c.name || '').trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    return matched ? matched.name : trimmed;
+  };
+
   const handleOpenEdit = (product: ProductItem) => {
     setEditingProduct(product);
+    const resolvedCompany = resolveCompanyOptionName(product.company || activeCompany?.name || '');
     setFormData({
       name: product.name || '',
-      company: product.company || '',
+      company: resolvedCompany,
       caseCount: product.caseCount !== undefined && product.caseCount !== null ? String(product.caseCount) : '',
       rate: product.rate !== undefined && product.rate !== null ? String(product.rate) : '',
       pktUnit: product.pktUnit || '1',
@@ -312,7 +322,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
         caseCount: r.caseCount,
         rate: r.rate,
         pktUnit: r.pktUnit,
-        company: r.company || bulkCompany || '',
+        company: resolveCompanyOptionName(r.company || bulkCompany || ''),
       }));
 
       await ProductsApi.bulkCreate({
@@ -1409,32 +1419,63 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
               />
             </Box>
 
-            {/* Company Selection */}
+            {/* Company Selection (Read-only fixed company in Edit mode, dropdown in Add mode) */}
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
                 Company Name
               </Typography>
-              <TextField
-                select
-                fullWidth
-                size="small"
-                value={formData.company}
-                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                slotProps={{
-                  input: {
-                    sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },
-                  },
-                }}
-              >
-                <MenuItem value="">
-                  <em>(None / General)</em>
-                </MenuItem>
-                {companies.map((c) => (
-                  <MenuItem key={c._id || c.id || c.name} value={c.name}>
-                    {c.name}
+              {editingProduct ? (
+                <TextField
+                  fullWidth
+                  size="small"
+                  value={formData.company || activeCompany?.name || '(None / General)'}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      sx: {
+                        fontSize: '13.5px',
+                        fontWeight: 600,
+                        borderRadius: '6px',
+                        backgroundColor: '#F8FAFC',
+                        color: '#334155',
+                      },
+                    },
+                  }}
+                />
+              ) : (
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  value={formData.company}
+                  onChange={(e) => setFormData({ ...formData, company: e.target.value })}
+                  slotProps={{
+                    select: {
+                      displayEmpty: true,
+                    },
+                    input: {
+                      sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },
+                    },
+                  }}
+                >
+                  <MenuItem value="">
+                    <em>(None / General)</em>
                   </MenuItem>
-                ))}
-              </TextField>
+                  {formData.company &&
+                    !companies.some(
+                      (c) => (c.name || '').trim().toLowerCase() === formData.company.trim().toLowerCase()
+                    ) && (
+                      <MenuItem key={formData.company} value={formData.company}>
+                        {formData.company}
+                      </MenuItem>
+                    )}
+                  {companies.map((c) => (
+                    <MenuItem key={c._id || c.id || c.name} value={c.name}>
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
             </Box>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>

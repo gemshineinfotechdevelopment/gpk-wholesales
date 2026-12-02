@@ -3767,54 +3767,56 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     )}
                   />
                 )}
-                <Button
-                  variant="outlined"
-                  onClick={() => {
-                    const rows = accountDetails.map((row: any, idx: number) => {
-                      const depositAcc =
-                        row.type === 'BILL'
-                          ? '-'
-                          : row.depositAccount ||
-                            (row.notes && row.notes.includes('to A/C:') ? row.notes.split('to A/C:')[1].trim() : '-');
-                      return {
-                        'S.No': idx + 1,
-                        'Date': row.date || '-',
-                        'Bill / Ref No': row.billNo ? (String(row.billNo).startsWith('#') ? row.billNo : `#${row.billNo}`) : '-',
-                        'Customer Name': row.customerName || filterCustomer || '-',
-                        'Type / Payment Mode': row.type === 'BILL' ? 'Bill / Particular' : row.paymentMode || 'Credit Received',
-                        'Deposit Account': depositAcc,
-                        'Bank Name': row.type === 'BILL' ? '-' : row.bankName || '-',
-                        'Debit': row.debit || '-',
-                        'Credit': row.credit || '-',
-                        'Balance': row.balance || '-',
-                      };
-                    });
-                    const safeCust =
-                      filterCustomer && filterCustomer !== 'ALL'
-                        ? filterCustomer.replace(/\s+/g, '_')
-                        : 'All_Customers';
-                    exportRowsToExcel(rows, 'Account Details', `Account_Details_${safeCust}`);
-                  }}
-                  startIcon={<FileDownloadRoundedIcon sx={{ fontSize: '18px !important' }} />}
-                  sx={{
-                    backgroundColor: '#FFFFFF',
-                    color: '#0F766E',
-                    borderColor: '#99F6E4',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    px: 1.8,
-                    py: 0.7,
-                    borderRadius: '6px',
-                    lineHeight: 1.2,
-                    '&:hover': {
-                      backgroundColor: '#F0FDFA',
-                      borderColor: '#0F766E',
-                    },
-                  }}
-                >
-                  Export as Excel
-                </Button>
+                {!isCustomer && (
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      const rows = accountDetails.map((row: any, idx: number) => {
+                        const depositAcc =
+                          row.type === 'BILL'
+                            ? '-'
+                            : row.depositAccount ||
+                              (row.notes && row.notes.includes('to A/C:') ? row.notes.split('to A/C:')[1].trim() : '-');
+                        return {
+                          'S.No': idx + 1,
+                          'Date': row.date || '-',
+                          'Bill / Ref No': row.billNo ? (String(row.billNo).startsWith('#') ? row.billNo : `#${row.billNo}`) : '-',
+                          'Customer Name': row.customerName || filterCustomer || '-',
+                          'Type / Payment Mode': row.type === 'BILL' ? 'Bill / Particular' : row.paymentMode || 'Credit Received',
+                          'Deposit Account': depositAcc,
+                          'Bank Name': row.type === 'BILL' ? '-' : row.bankName || '-',
+                          'Debit': row.debit || '-',
+                          'Credit': row.credit || '-',
+                          'Balance': row.balance || '-',
+                        };
+                      });
+                      const safeCust =
+                        filterCustomer && filterCustomer !== 'ALL'
+                          ? filterCustomer.replace(/\s+/g, '_')
+                          : 'All_Customers';
+                      exportRowsToExcel(rows, 'Account Details', `Account_Details_${safeCust}`);
+                    }}
+                    startIcon={<FileDownloadRoundedIcon sx={{ fontSize: '18px !important' }} />}
+                    sx={{
+                      backgroundColor: '#FFFFFF',
+                      color: '#0F766E',
+                      borderColor: '#99F6E4',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      textTransform: 'none',
+                      px: 1.8,
+                      py: 0.7,
+                      borderRadius: '6px',
+                      lineHeight: 1.2,
+                      '&:hover': {
+                        backgroundColor: '#F0FDFA',
+                        borderColor: '#0F766E',
+                      },
+                    }}
+                  >
+                    Export as Excel
+                  </Button>
+                )}
                 <Button
                   variant="contained"
                   disableElevation

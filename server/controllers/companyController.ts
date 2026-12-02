@@ -153,6 +153,7 @@ export const updateCompany = async (req: Request, res: Response, next: NextFunct
       const escapedOldName = escapeRegex(oldName.trim());
       const { Particular } = await import('../models/Particular');
       const { AccountLedger } = await import('../models/AccountLedger');
+      const { Product } = await import('../models/Product');
       await Particular.updateMany(
         { companyName: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
         { companyName: newName }
@@ -160,6 +161,10 @@ export const updateCompany = async (req: Request, res: Response, next: NextFunct
       await AccountLedger.updateMany(
         { companyName: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
         { companyName: newName }
+      );
+      await Product.updateMany(
+        { company: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
+        { company: newName }
       );
     }
     res.status(200).json({ success: true, data: company });
