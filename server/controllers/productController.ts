@@ -117,7 +117,8 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
       const targetCompany = (item.company || company || '').trim();
       const companyKey = targetCompany.toLowerCase();
 
-      const parsedSlNo = Number(item.slNo);
+      const cleanSlMatch = String(item.slNo ?? '').trim().match(/\d+/);
+      const parsedSlNo = cleanSlMatch ? parseInt(cleanSlMatch[0], 10) : NaN;
       let finalSlNo: number;
       if (Number.isFinite(parsedSlNo) && parsedSlNo > 0) {
         finalSlNo = parsedSlNo;

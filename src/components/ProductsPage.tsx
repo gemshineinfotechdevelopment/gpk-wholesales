@@ -443,7 +443,8 @@ const AdminProductsPage: FC = () => {
       setBulkSubmitting(true);
       setBulkError('');
       const preparedProducts = bulkRows.map((r, idx) => {
-        const parsedSlNo = Number(r.slNo);
+        const cleanSlMatch = String(r.slNo ?? '').trim().match(/\d+/);
+        const parsedSlNo = cleanSlMatch ? parseInt(cleanSlMatch[0], 10) : NaN;
         return {
           slNo: Number.isFinite(parsedSlNo) && parsedSlNo > 0 ? parsedSlNo : idx + 1,
           name: r.name,

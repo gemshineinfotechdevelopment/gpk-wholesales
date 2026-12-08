@@ -57,19 +57,25 @@ const KNOWN_PRODUCT_HEADERS = new Set([
   ...PRODUCT_NAME_HEADERS,
 ]);
 
-/**
- * Finds the header row index within the top rows of a worksheet so title/banner rows are skipped.
- */
-const detectHeaderRowIndex = (worksheet: XLSX.WorkSheet): number => {
-  const rows: any[][] = XLSX.utils.sheet_to_json(worksheet, {
-    header: 1,
-    defval: '',
-    raw: false,
-  });
+const SNO_HEADERS = new Set([
+  'sno',
+  'slno',
+  'serialno',
+  'srno',
+  'sn',
+  'no',
+  'sl',
+  'sr',
+  'itemno',
+]);
 
-  const scanLimit = Math.min(rows.length, 15);
+/**
+ * Finds the header row index within the parsed matrix rows so title/banner rows are skipped.
+ */
+const detectHeaderRowIndexFromMatrix = (matrix: any[][]): number => {
+  const scanLimit = Math.min(matrix.length, 50);
   for (let i = 0; i < scanLimit; i++) {
-    const cells = (rows[i] || []).map((c) => normalizeHeader(String(c ?? '')));
+    const cells = (matrix[i] || []).map((c) => normalizeHeader(String(c ?? '')));
     const hasProductNameHeader = cells.some((c) => PRODUCT_NAME_HEADERS.has(c));
     const knownMatchCount = cells.filter((c) => KNOWN_PRODUCT_HEADERS.has(c)).length;
     if (hasProductNameHeader || knownMatchCount >= 3) {
@@ -130,22 +136,30 @@ export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]
 
         const worksheet = workbook.Sheets[firstSheetName];
         expandMergedCells(worksheet);
-        const headerRowIndex = detectHeaderRowIndex(worksheet);
 
-        // Read sheet as JSON array starting at the detected header row
-        const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, {
+        // Read entire worksheet as 2D array to avoid !ref starting-row offset mismatches
+        const matrix: any[][] = XLSX.utils.sheet_to_json(worksheet, {
+          header: 1,
           defval: '',
           raw: false,
-          range: headerRowIndex,
         });
 
-        if (!rawRows || rawRows.length === 0) {
+        if (!matrix || matrix.length === 0) {
+          resolve([]);
+          return;
+        }
+
+        const headerRowIndex = detectHeaderRowIndexFromMatrix(matrix);
+        const headerCells = (matrix[headerRowIndex] || []).map((h) => String(h ?? '').trim());
+        const dataRows = matrix.slice(headerRowIndex + 1);
+
+        if (dataRows.length === 0) {
           resolve([]);
           return;
         }
 
         // Map each row to ParsedProductRow
-        const parsedRows: ParsedProductRow[] = rawRows.map((row) => {
+        const parsedRows: ParsedProductRow[] = dataRows.map((cells) => {
           let slNo = '';
           let category = '';
           let name = '';
@@ -158,11 +172,13 @@ export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]
           let caseContents = '';
           let company = '';
 
-          for (const [key, val] of Object.entries(row)) {
+          for (let colIdx = 0; colIdx < headerCells.length; colIdx++) {
+            const key = headerCells[colIdx];
+            if (!key) continue;
             const normKey = normalizeHeader(key);
-            const strVal = String(val ?? '').trim();
+            const strVal = String(cells[colIdx] ?? '').trim();
 
-            if (normKey === 'sno' || normKey === 'slno' || normKey === 'serialno' || normKey === 'srno') {
+            if (SNO_HEADERS.has(normKey)) {
               slNo = strVal;
             } else if (normKey === 'category' || normKey === 'cat' || normKey === 'group') {
               category = strVal;
