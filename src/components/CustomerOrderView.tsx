@@ -869,6 +869,20 @@ export const CustomerOrderView: FC<CustomerOrderViewProps> = ({ user }) => {
                           >
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                               <span>{p.name}</span>
+                              {p.category && (
+                                <Chip
+                                  label={p.category}
+                                  size="small"
+                                  sx={{
+                                    height: '20px',
+                                    fontSize: '10.5px',
+                                    fontWeight: 700,
+                                    backgroundColor: '#F1F5F9',
+                                    color: '#334155',
+                                    border: '1px solid #CBD5E1',
+                                  }}
+                                />
+                              )}
                               {p.company && (
                                 <Chip
                                   label={p.company}
@@ -883,11 +897,15 @@ export const CustomerOrderView: FC<CustomerOrderViewProps> = ({ user }) => {
                                   }}
                                 />
                               )}
-                              {pktNum > 1 && (
+                              {p.ratePer ? (
+                                <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
+                                  (Per {p.ratePer})
+                                </Typography>
+                              ) : pktNum > 1 ? (
                                 <Typography sx={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
                                   ({pktNum} pkts/box)
                                 </Typography>
-                              )}
+                              ) : null}
                             </Box>
                           </TableCell>
 
@@ -903,9 +921,10 @@ export const CustomerOrderView: FC<CustomerOrderViewProps> = ({ user }) => {
                               borderRight: '1px solid #E2E8F0',
                             }}
                           >
-                            {p.caseCount !== undefined && p.caseCount !== null && p.caseCount > 0
-                              ? p.caseCount
-                              : '-'}
+                            {p.caseContents ||
+                              (p.caseCount !== undefined && p.caseCount !== null && p.caseCount > 0
+                                ? p.caseCount
+                                : '-')}
                           </TableCell>
 
                           {/* RATE */}

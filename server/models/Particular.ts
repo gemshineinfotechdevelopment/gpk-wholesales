@@ -1,10 +1,14 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IParticularProductItem {
+  slNo?: number | string;
+  category?: string;
   particular: string;
   quantity: string;
   rate: string;
   pktUnit: string;
+  ratePer?: string;
+  caseContents?: string;
   amount: string;
   isAdditional?: boolean;
   companyName?: string;
@@ -39,10 +43,14 @@ export interface IParticular extends Document {
 }
 
 const ParticularProductItemSchema: Schema = new Schema({
+  slNo: { type: Schema.Types.Mixed, default: '' },
+  category: { type: String, default: '', trim: true },
   particular: { type: String, required: true },
   quantity: { type: String, default: '' },
   rate: { type: String, default: '' },
   pktUnit: { type: String, default: '' },
+  ratePer: { type: String, default: '', trim: true },
+  caseContents: { type: String, default: '', trim: true },
   amount: { type: String, default: '' },
   isAdditional: { type: Boolean, default: false },
   companyName: { type: String, default: '', trim: true },

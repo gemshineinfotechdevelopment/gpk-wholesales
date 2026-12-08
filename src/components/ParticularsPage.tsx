@@ -84,10 +84,14 @@ const SUB_TABS: ParticularSubTab[] = [
 
 interface ProductRowItem {
   id: string;
+  slNo?: number | string;
+  category?: string;
   particular: string;
   quantity: string;
   rate: string;
   pktUnit: string;
+  ratePer?: string;
+  caseContents?: string;
   amount: string;
   isAdditional?: boolean;
   companyName?: string;
@@ -127,7 +131,18 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   // Live Dropdown options
   const [customerOptions, setCustomerOptions] = useState<{ id: string; name: string; mobile?: string }[]>([]);
   const [companyOptions, setCompanyOptions] = useState<{ id: string; name: string }[]>([]);
-  const [productOptions, setProductOptions] = useState<{ id: string; name: string; rate?: number; pktUnit?: string; company?: string }[]>([]);
+  const [productOptions, setProductOptions] = useState<{
+    id: string;
+    slNo?: number;
+    category?: string;
+    name: string;
+    rate?: number;
+    pktUnit?: string;
+    ratePer?: string;
+    caseContents?: string;
+    caseCount?: number;
+    company?: string;
+  }[]>([]);
 
   // Persistent Selected Customer for Creation & Filter
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
@@ -163,17 +178,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // Product Entry Form State
   const [selectedProduct, setSelectedProduct] = useState<string>('');
+  const [prodSlNo, setProdSlNo] = useState<string>('');
+  const [prodCategory, setProdCategory] = useState<string>('');
   const [quantity, setQuantity] = useState<string>('');
   const [rate, setRate] = useState<string>('');
   const [pkt, setPkt] = useState<string>('');
+  const [prodRatePer, setProdRatePer] = useState<string>('');
+  const [prodCaseContents, setProdCaseContents] = useState<string>('');
   const [productRows, setProductRows] = useState<ProductRowItem[]>([]);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [editRowData, setEditRowData] = useState<{
+    category: string;
     particular: string;
     quantity: string;
     rate: string;
     pktUnit: string;
-  }>({ particular: '', quantity: '', rate: '', pktUnit: '' });
+    ratePer: string;
+    caseContents: string;
+  }>({ category: '', particular: '', quantity: '', rate: '', pktUnit: '', ratePer: '', caseContents: '' });
   const [createLoading, setCreateLoading] = useState(false);
 
   // Customer Active Performa Summary State
@@ -476,10 +498,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     tax: string;
     products: Array<{
       id?: string;
+      slNo?: number | string;
+      category?: string;
       particular: string;
       quantity: string;
       rate: string;
       pktUnit: string;
+      ratePer?: string;
+      caseContents?: string;
       amount: string;
     }>;
   }>({
@@ -624,9 +650,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       if (prodRes && prodRes.length > 0) {
         const mapped = prodRes.map((p: any) => ({
           id: p._id || p.id,
+          slNo: p.slNo,
+          category: (p.category || '').trim(),
           name: p.name,
           rate: p.rate || 0,
           pktUnit: p.pktUnit || '1',
+          ratePer: (p.ratePer || '').trim(),
+          caseContents: (p.caseContents || '').trim(),
+          caseCount: p.caseCount || 0,
           company: (p.company || p.companyName || '').trim(),
         }));
         setProductOptions(mapped);
@@ -732,6 +763,19 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setActiveSubTab('Create Particular');
   };
 
+  const findProductCatalogMeta = (prodName: string, compName?: string) => {
+    const norm = (prodName || '').trim().toLowerCase();
+    const normComp = (compName || '').trim().toLowerCase();
+    if (!norm) return undefined;
+    if (normComp) {
+      const exactCompMatch = productOptions.find(
+        (p) => p.name.trim().toLowerCase() === norm && (p.company || '').trim().toLowerCase() === normComp
+      );
+      if (exactCompMatch) return exactCompMatch;
+    }
+    return productOptions.find((p) => p.name.trim().toLowerCase() === norm);
+  };
+
   // Helper to add product row to state
   const executeAddProductRow = (
     prodName: string,
@@ -751,10 +795,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
     const newRow: ProductRowItem = {
       id: Date.now().toString(),
+      slNo: prodSlNo || matchedProd?.slNo || '',
+      category: prodCategory.trim() || matchedProd?.category || '',
       particular: prodName,
       quantity: qty,
       rate: rt,
       pktUnit: pktUnitVal && pktUnitVal !== '' ? pktUnitVal : '-',
+      ratePer: prodRatePer.trim() || matchedProd?.ratePer || '',
+      caseContents: prodCaseContents.trim() || matchedProd?.caseContents || (matchedProd?.caseCount ? String(matchedProd.caseCount) : ''),
       amount: lineAmt,
       isAdditional,
       companyName: rowCompany,
@@ -764,9 +812,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     }
     setProductRows((prev) => [...prev, newRow]);
     setSelectedProduct('');
+    setProdSlNo('');
+    setProdCategory('');
     setQuantity('');
     setRate('');
     setPkt('');
+    setProdRatePer('');
+    setProdCaseContents('');
   };
 
   // Helper to save edited row to state
@@ -776,7 +828,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     qty: string,
     rt: string,
     pktUnitVal: string,
-    isAdditional: boolean
+    isAdditional: boolean,
+    categoryVal?: string,
+    ratePerVal?: string,
+    caseContentsVal?: string
   ) => {
     const caseVal = parseFloat(qty) || 0;
     const piecesPerCase = parseFloat(pktUnitVal) || 1;
@@ -788,10 +843,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         row.id === id
           ? {
             ...row,
+            category: categoryVal !== undefined ? categoryVal.trim() : row.category,
             particular: prodName.trim(),
             quantity: qty.trim(),
             rate: rt.trim(),
             pktUnit: pktUnitVal.trim() !== '' ? pktUnitVal.trim() : '-',
+            ratePer: ratePerVal !== undefined ? ratePerVal.trim() : row.ratePer,
+            caseContents: caseContentsVal !== undefined ? caseContentsVal.trim() : row.caseContents,
             amount: lineAmt,
             isAdditional,
           }
@@ -833,15 +891,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       const piecesPerCase = parseFloat(p.pktPerUnit) || 1;
       const totalPieces = caseVal * piecesPerCase;
       const lineAmt = (totalPieces * (parseFloat(p.rate) || 0)).toFixed(2);
+      const rowComp = p.companyName || performaSummary?.masterPerforma?.companyName || company || '';
+      const meta = findProductCatalogMeta(p.productName, rowComp);
       return {
         id: (Date.now() + idx).toString(),
+        slNo: meta?.slNo || '',
+        category: p.category || p.productSnapshot?.category || meta?.category || '',
         particular: p.productName,
         quantity: String(p.remainingCases),
         rate: String(p.rate),
         pktUnit: String(p.pktPerUnit || '-'),
+        ratePer: meta?.ratePer || '',
+        caseContents: meta?.caseContents || (meta?.caseCount ? String(meta.caseCount) : ''),
         amount: lineAmt,
         isAdditional: false,
-        companyName: p.companyName || performaSummary?.masterPerforma?.companyName || company || '',
+        companyName: rowComp,
       };
     });
 
@@ -854,11 +918,16 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
 
   // Quick-select a performa product to fill the form inputs
   const handleQuickSelectPerformaProduct = (p: any) => {
+    const comp = p.companyName || p.productSnapshot?.companyName;
+    const meta = findProductCatalogMeta(p.productName, comp);
     setSelectedProduct(p.productName);
+    setProdSlNo(meta?.slNo ? String(meta.slNo) : '');
+    setProdCategory(p.category || p.productSnapshot?.category || meta?.category || '');
     setQuantity(String(p.remainingCases > 0 ? p.remainingCases : p.requiredCases || 1));
     setRate(String(p.rate || ''));
     setPkt(String(p.pktPerUnit || ''));
-    const comp = p.companyName || p.productSnapshot?.companyName;
+    setProdRatePer(meta?.ratePer || '');
+    setProdCaseContents(meta?.caseContents || (meta?.caseCount ? String(meta.caseCount) : ''));
     if (comp && !company) {
       setCompany(comp);
     }
@@ -867,9 +936,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   // Clear product entry input fields
   const handleClearProductEntry = () => {
     setSelectedProduct('');
+    setProdSlNo('');
+    setProdCategory('');
     setQuantity('');
     setRate('');
     setPkt('');
+    setProdRatePer('');
+    setProdCaseContents('');
   };
 
   // Subtab 2: Product Line Addition with Performa Validation
@@ -972,10 +1045,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
   const handleStartEditRow = (row: ProductRowItem) => {
     setEditingRowId(row.id);
     setEditRowData({
+      category: row.category || '',
       particular: row.particular,
       quantity: row.quantity,
       rate: row.rate,
       pktUnit: row.pktUnit === '-' ? '' : row.pktUnit,
+      ratePer: row.ratePer || '',
+      caseContents: row.caseContents || '',
     });
   };
 
@@ -1079,7 +1155,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       editRowData.quantity.trim(),
       editRowData.rate.trim(),
       editRowData.pktUnit ? editRowData.pktUnit.trim() : '-',
-      false
+      false,
+      editRowData.category,
+      editRowData.ratePer,
+      editRowData.caseContents
     );
   };
 
@@ -1256,10 +1335,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         caseCount: caseCount || '0',
         date: date,
         products: productRows.map((p) => ({
+          slNo: p.slNo,
+          category: p.category || '',
           particular: p.particular,
           quantity: p.quantity,
           rate: p.rate,
           pktUnit: p.pktUnit,
+          ratePer: p.ratePer || '',
+          caseContents: p.caseContents || '',
           amount: p.amount,
           isAdditional: p.isAdditional,
           companyName: p.companyName || finalBillCompany,
@@ -1414,13 +1497,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       website: 'www.gpkcrackers.com',
       transport: billData.transport && billData.transport.trim() !== '' && billData.transport !== '-' ? billData.transport.trim() : '-',
       caseCount: billData.caseCount || billData.cases || (billData.products ? billData.products.reduce((acc: number, p: any) => acc + (parseFloat(p.quantity) || 0), 0) : 0),
-      products: (billData.products || []).map((p: any) => ({
-        particular: p.particular || p.particularName || p.name || '',
-        quantity: p.quantity || '',
-        rate: p.rate || '',
-        pktUnit: p.pktUnit || p.pkt || '',
-        amount: p.amount || '',
-      })),
+      products: (billData.products || []).map((p: any, idx: number) => {
+        const pName = p.particular || p.particularName || p.name || '';
+        const meta = findProductCatalogMeta(pName, p.companyName || billData.companyName || company);
+        return {
+          slNo: p.slNo || meta?.slNo || idx + 1,
+          category: p.category || meta?.category || '',
+          particular: pName,
+          quantity: p.quantity || '',
+          rate: p.rate || '',
+          pktUnit: p.pktUnit || p.pkt || '',
+          ratePer: p.ratePer || meta?.ratePer || '',
+          caseContents: p.caseContents || meta?.caseContents || (meta?.caseCount ? String(meta.caseCount) : ''),
+          amount: p.amount || '',
+          companyName: p.companyName || '',
+        };
+      }),
       amount: billData.amount || billData.total || '0.00',
       discount: billData.discount !== undefined && billData.discount !== null ? String(billData.discount) : '0',
       packing: billData.packing !== undefined && billData.packing !== null ? String(billData.packing) : '0',
@@ -1459,13 +1551,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         transport: billData.transport && billData.transport !== '-' ? billData.transport : '-',
         caseCount: billData.caseCount || '0',
         date: billData.date || new Date().toISOString().split('T')[0],
-        products: (billData.products || []).map((p: any) => ({
-          particular: p.particular || p.particularName || p.name || 'Product',
-          quantity: String(p.quantity || '0'),
-          rate: String(p.rate || '0'),
-          pktUnit: p.pktUnit || p.pkt || '-',
-          amount: String(p.amount || '0'),
-        })),
+        products: (billData.products || []).map((p: any, idx: number) => {
+          const pName = p.particular || p.particularName || p.name || 'Product';
+          const meta = findProductCatalogMeta(pName, p.companyName || billData.companyName);
+          return {
+            slNo: p.slNo || meta?.slNo || idx + 1,
+            category: p.category || meta?.category || '',
+            particular: pName,
+            quantity: String(p.quantity || '0'),
+            rate: String(p.rate || '0'),
+            pktUnit: p.pktUnit || p.pkt || '-',
+            ratePer: p.ratePer || meta?.ratePer || '',
+            caseContents: p.caseContents || meta?.caseContents || '',
+            amount: String(p.amount || '0'),
+          };
+        }),
         amount: billData.amount || '0.00',
         discount: billData.discount !== undefined && billData.discount !== null ? String(billData.discount) : '0',
         packing: billData.packing !== undefined && billData.packing !== null ? String(billData.packing) : '0',
@@ -1528,16 +1628,25 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPacking(String(row.packing || '0'));
     setTax(String(row.tax || '0'));
 
-    const mappedProducts: ProductRowItem[] = (row.products || []).map((p: any, idx: number) => ({
-      id: p._id || p.id || `prod-${idx}-${Date.now()}`,
-      particular: p.particular || p.particularName || p.name || '',
-      quantity: String(p.quantity || '0'),
-      rate: String(p.rate || '0'),
-      pktUnit: p.pktUnit || p.pkt || '-',
-      amount: String(p.amount || '0'),
-      isAdditional: p.isAdditional || false,
-      companyName: p.companyName || row.companyName || '',
-    }));
+    const mappedProducts: ProductRowItem[] = (row.products || []).map((p: any, idx: number) => {
+      const pName = p.particular || p.particularName || p.name || '';
+      const rowComp = p.companyName || row.companyName || '';
+      const meta = findProductCatalogMeta(pName, rowComp);
+      return {
+        id: p._id || p.id || `prod-${idx}-${Date.now()}`,
+        slNo: p.slNo || meta?.slNo || '',
+        category: p.category || meta?.category || '',
+        particular: pName,
+        quantity: String(p.quantity || '0'),
+        rate: String(p.rate || '0'),
+        pktUnit: p.pktUnit || p.pkt || '-',
+        ratePer: p.ratePer || meta?.ratePer || '',
+        caseContents: p.caseContents || meta?.caseContents || (meta?.caseCount ? String(meta.caseCount) : ''),
+        amount: String(p.amount || '0'),
+        isAdditional: p.isAdditional || false,
+        companyName: rowComp,
+      };
+    });
     setProductRows(mappedProducts);
 
     if (custName) {
@@ -1575,10 +1684,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         ...prev.products,
         {
           id: `edit-prod-${Date.now()}`,
+          slNo: productOptions[0]?.slNo || '',
+          category: productOptions[0]?.category || '',
           particular: productOptions[0]?.name || '',
           quantity: '1',
-          rate: '0',
-          pktUnit: '-',
+          rate: String(productOptions[0]?.rate || 0),
+          pktUnit: productOptions[0]?.pktUnit || '1',
+          ratePer: productOptions[0]?.ratePer || '',
+          caseContents: productOptions[0]?.caseContents || '',
           amount: '0.00',
         },
       ];
@@ -2661,199 +2774,380 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
             <Box
               sx={{
                 p: 2,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1.2,
-                flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr 1fr',
+                  md: '1.1fr 2fr 92px 96px 1.3fr 78px 104px auto',
+                },
+                alignItems: 'end',
+                gap: 1.1,
                 borderBottom: '1px solid #E2E8F0',
               }}
             >
-              <Autocomplete
-                size="small"
-                autoHighlight
-                sx={{ flex: { xs: '1 1 100%', sm: 2.5 }, minWidth: '160px' }}
-                options={filteredProductOptions}
-                noOptionsText={company ? `No products found for "${company}"` : 'No products found'}
-                getOptionLabel={(option) => (typeof option === 'string' ? option : option.name || '')}
-                isOptionEqualToValue={(option, val) => option.id === val.id || option.name === val.name}
-                value={filteredProductOptions.find((p) => p.name === selectedProduct) || null}
-                onChange={(_, val) => {
-                  if (val) {
-                    setSelectedProduct(val.name);
-                    if (val.rate) setRate(String(val.rate));
-                    if (val.pktUnit) setPkt(String(val.pktUnit));
-                    if (!company && val.company) {
-                      setCompany(val.company);
-                    }
-                  } else {
-                    setSelectedProduct('');
-                  }
-                }}
-                renderOption={(props, option) => {
-                  const { key, ...optionProps } = props as any;
-                  return (
-                    <li key={key || option.id} {...optionProps} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#0F172A' }}>{option.name}</span>
-                      {option.company && (
-                        <Chip
-                          label={option.company}
-                          size="small"
-                          sx={{ height: 18, fontSize: '10px', fontWeight: 700, backgroundColor: '#EFF6FF', color: '#1D4ED8', ml: 1 }}
-                        />
-                      )}
-                    </li>
-                  );
-                }}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    placeholder={company ? `Search ${company} product...` : 'Search Product...'}
-                    sx={{
-                      backgroundColor: '#FFFFFF',
-                      borderRadius: '6px',
-                      '& .MuiOutlinedInput-root': {
-                        height: '36px',
-                        borderRadius: '6px',
-                        fontSize: '13px',
-                        fontWeight: 500,
-                        color: '#0F172A',
-                        '& fieldset': {
-                          borderColor: '#CBD5E1',
-                        },
-                        '&:hover fieldset': {
-                          borderColor: '#94A3B8',
-                        },
-                        '&.Mui-focused fieldset': {
-                          borderColor: '#1D4ED8',
-                          borderWidth: '1.5px',
-                        },
-                      },
-                    }}
-                  />
-                )}
-              />
-
-              <TextField
-                size="small"
-                placeholder="Case"
-                type="number"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                sx={{
-                  flex: { xs: '1 1 45%', sm: 1 },
-                  '& .MuiOutlinedInput-root': {
-                    height: '36px',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    borderRadius: '6px',
-                    '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
-                  },
-                }}
-              />
-
-              <TextField
-                size="small"
-                placeholder="Rate"
-                type="number"
-                value={rate}
-                onChange={(e) => setRate(e.target.value)}
-                sx={{
-                  flex: { xs: '1 1 45%', sm: 1 },
-                  '& .MuiOutlinedInput-root': {
-                    height: '36px',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    borderRadius: '6px',
-                    '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
-                  },
-                }}
-              />
-
-              <TextField
-                size="small"
-                placeholder="Pkt / Units"
-                type="number"
-                value={pkt}
-                onChange={(e) => setPkt(e.target.value)}
-                sx={{
-                  flex: { xs: '1 1 45%', sm: 1 },
-                  '& .MuiOutlinedInput-root': {
-                    height: '36px',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    borderRadius: '6px',
-                    '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
-                  },
-                }}
-              />
-
-              <TextField
-                size="small"
-                placeholder="Amount"
-                value={
-                  quantity && rate
-                    ? (((parseFloat(quantity) || 0) * (parseFloat(pkt) || 1)) * (parseFloat(rate) || 0)).toFixed(2)
-                    : ''
-                }
-                slotProps={{
-                  input: {
-                    readOnly: true,
-                    sx: {
+              <Box>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4 }}>
+                  Category
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Category"
+                  value={prodCategory}
+                  onChange={(e) => setProdCategory(e.target.value)}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
                       height: '36px',
-                      fontSize: '13px',
-                      fontWeight: 600,
-                      backgroundColor: '#F1F5F9',
+                      fontSize: '12.5px',
+                      fontWeight: 500,
                       borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
                       '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
                     },
-                  },
-                }}
-                sx={{ flex: { xs: '1 1 45%', sm: 1.2 } }}
-              />
+                  }}
+                />
+              </Box>
 
-              <Tooltip title="Add Product" arrow>
-                <Button
-                  variant="contained"
-                  disableElevation
-                  onClick={handleAddProductRow}
-                  sx={{
-                    backgroundColor: '#1D4ED8',
-                    color: '#FFFFFF',
-                    minWidth: '36px',
-                    width: '36px',
-                    height: '36px',
-                    p: 0,
-                    borderRadius: '6px',
-                    '&:hover': {
-                      backgroundColor: '#1E40AF',
+              <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' } }}>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4 }}>
+                  Name of the Products
+                </Typography>
+                <Autocomplete
+                  size="small"
+                  autoHighlight
+                  fullWidth
+                  options={filteredProductOptions}
+                  noOptionsText={company ? `No products found for "${company}"` : 'No products found'}
+                  getOptionLabel={(option) => (typeof option === 'string' ? option : option.name || '')}
+                  filterOptions={(options, state) => {
+                    const q = state.inputValue.trim().toLowerCase();
+                    if (!q) return options;
+                    return options.filter(
+                      (o) =>
+                        o.name.toLowerCase().includes(q) ||
+                        (o.category && o.category.toLowerCase().includes(q))
+                    );
+                  }}
+                  isOptionEqualToValue={(option, val) => option.id === val.id || option.name === val.name}
+                  value={filteredProductOptions.find((p) => p.name === selectedProduct) || null}
+                  slotProps={{
+                    popper: {
+                      placement: 'bottom-start',
+                      sx: {
+                        width: 'max-content !important',
+                        minWidth: { xs: '300px', sm: '460px' },
+                        maxWidth: 'min(580px, 92vw)',
+                      },
                     },
                   }}
-                >
-                  <AddRoundedIcon sx={{ fontSize: 20 }} />
-                </Button>
-              </Tooltip>
+                  onChange={(_, val) => {
+                    if (val) {
+                      setSelectedProduct(val.name);
+                      setProdSlNo(val.slNo ? String(val.slNo) : '');
+                      setProdCategory(val.category || '');
+                      if (val.rate) setRate(String(val.rate));
+                      if (val.pktUnit) setPkt(String(val.pktUnit));
+                      setProdRatePer(val.ratePer || '');
+                      setProdCaseContents(val.caseContents || (val.caseCount ? String(val.caseCount) : ''));
+                      if (!company && val.company) {
+                        setCompany(val.company);
+                      }
+                    } else {
+                      setSelectedProduct('');
+                      setProdSlNo('');
+                      setProdCategory('');
+                      setProdRatePer('');
+                      setProdCaseContents('');
+                    }
+                  }}
+                  renderOption={(props, option) => {
+                    const { key, ...optionProps } = props as any;
+                    return (
+                      <li
+                        key={key || option.id}
+                        {...optionProps}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'stretch',
+                          padding: '8px 12px',
+                          gap: '4px',
+                          borderBottom: '1px solid #F1F5F9',
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 1.5,
+                            width: '100%',
+                          }}
+                        >
+                          <Typography
+                            sx={{
+                              fontSize: '13px',
+                              fontWeight: 700,
+                              color: '#0F172A',
+                              lineHeight: 1.3,
+                            }}
+                          >
+                            {option.name}
+                          </Typography>
+                          {option.company && (
+                            <Chip
+                              label={option.company}
+                              size="small"
+                              sx={{
+                                height: 20,
+                                fontSize: '10.5px',
+                                fontWeight: 700,
+                                backgroundColor: '#EFF6FF',
+                                color: '#1D4ED8',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                        </Box>
+                        {(option.category || (option.rate && option.rate > 0) || option.ratePer || option.caseContents) && (
+                          <Box
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              flexWrap: 'wrap',
+                              gap: 1,
+                              fontSize: '11.5px',
+                              color: '#64748B',
+                            }}
+                          >
+                            {option.category && (
+                              <Chip
+                                label={option.category}
+                                size="small"
+                                sx={{
+                                  height: 18,
+                                  fontSize: '10px',
+                                  fontWeight: 600,
+                                  backgroundColor: '#F1F5F9',
+                                  color: '#334155',
+                                }}
+                              />
+                            )}
+                            {option.rate && option.rate > 0 ? (
+                              <span style={{ fontWeight: 700, color: '#1D4ED8' }}>
+                                ₹{Number(option.rate).toLocaleString('en-IN')}
+                              </span>
+                            ) : null}
+                            {option.ratePer ? <span>Per {option.ratePer}</span> : null}
+                            {option.caseContents ? <span>• {option.caseContents}</span> : null}
+                          </Box>
+                        )}
+                      </li>
+                    );
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      placeholder={company ? `Search ${company} product...` : 'Name of the Products...'}
+                      sx={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: '6px',
+                        '& .MuiOutlinedInput-root': {
+                          height: '36px',
+                          borderRadius: '6px',
+                          fontSize: '13px',
+                          fontWeight: 500,
+                          color: '#0F172A',
+                          '& fieldset': {
+                            borderColor: '#CBD5E1',
+                          },
+                          '&:hover fieldset': {
+                            borderColor: '#94A3B8',
+                          },
+                          '&.Mui-focused fieldset': {
+                            borderColor: '#1D4ED8',
+                            borderWidth: '1.5px',
+                          },
+                        },
+                      }}
+                    />
+                  )}
+                />
+              </Box>
 
-              <Tooltip title="Clear Product Entry" arrow>
-                <Button
-                  variant="contained"
-                  disableElevation
-                  onClick={handleClearProductEntry}
+              <Box>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4 }}>
+                  Rate (₹)
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Rate (₹)"
+                  type="number"
+                  value={rate}
+                  onChange={(e) => setRate(e.target.value)}
                   sx={{
-                    backgroundColor: '#DC2626',
-                    color: '#FFFFFF',
-                    minWidth: '36px',
-                    width: '36px',
-                    height: '36px',
-                    p: 0,
-                    borderRadius: '6px',
-                    '&:hover': {
-                      backgroundColor: '#B91C1C',
+                    '& .MuiOutlinedInput-root': {
+                      height: '36px',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
                     },
                   }}
-                >
-                  <RemoveRoundedIcon sx={{ fontSize: 20 }} />
-                </Button>
-              </Tooltip>
+                />
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4 }}>
+                  Rate Per
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Rate Per"
+                  value={prodRatePer}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setProdRatePer(nextVal);
+                    if (/^\d+(?:\.\d+)?$/.test(nextVal.trim())) {
+                      setPkt(nextVal.trim());
+                    }
+                  }}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      height: '36px',
+                      fontSize: '12.5px',
+                      fontWeight: 500,
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
+                    },
+                  }}
+                />
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4, whiteSpace: 'nowrap' }}>
+                  Case Contents (Approx.)
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Case Contents"
+                  value={prodCaseContents}
+                  onChange={(e) => setProdCaseContents(e.target.value)}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      height: '36px',
+                      fontSize: '12.5px',
+                      fontWeight: 500,
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
+                    },
+                  }}
+                />
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4 }}>
+                  Cases
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Cases"
+                  type="number"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      height: '36px',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
+                    },
+                  }}
+                />
+              </Box>
+
+              <Box>
+                <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#475569', mb: 0.4 }}>
+                  Amount (₹)
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Amount"
+                  value={
+                    quantity && rate
+                      ? (((parseFloat(quantity) || 0) * (parseFloat(pkt) || 1)) * (parseFloat(rate) || 0)).toFixed(2)
+                      : ''
+                  }
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      sx: {
+                        height: '36px',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        backgroundColor: '#F1F5F9',
+                        borderRadius: '6px',
+                        '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
+                      },
+                    },
+                  }}
+                />
+              </Box>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, gridColumn: { xs: '1 / -1', md: 'auto' }, justifyContent: { xs: 'flex-end', md: 'flex-start' } }}>
+                <Tooltip title="Add Product" arrow>
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={handleAddProductRow}
+                    sx={{
+                      backgroundColor: '#1D4ED8',
+                      color: '#FFFFFF',
+                      minWidth: '36px',
+                      width: '36px',
+                      height: '36px',
+                      p: 0,
+                      borderRadius: '6px',
+                      '&:hover': {
+                        backgroundColor: '#1E40AF',
+                      },
+                    }}
+                  >
+                    <AddRoundedIcon sx={{ fontSize: 20 }} />
+                  </Button>
+                </Tooltip>
+
+                <Tooltip title="Clear Product Entry" arrow>
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={handleClearProductEntry}
+                    sx={{
+                      backgroundColor: '#DC2626',
+                      color: '#FFFFFF',
+                      minWidth: '36px',
+                      width: '36px',
+                      height: '36px',
+                      p: 0,
+                      borderRadius: '6px',
+                      '&:hover': {
+                        backgroundColor: '#B91C1C',
+                      },
+                    }}
+                  >
+                    <RemoveRoundedIcon sx={{ fontSize: 20 }} />
+                  </Button>
+                </Tooltip>
+              </Box>
             </Box>
 
             <TableContainer>
@@ -2863,24 +3157,72 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     <TableCell
                       sx={{
                         py: 1.4,
-                        px: 2,
-                        fontSize: '11.5px',
+                        px: 1.5,
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: '#1E293B',
+                        letterSpacing: '0.04em',
+                        textAlign: 'left',
+                        borderBottom: '1px solid #E2E8F0',
+                        borderRight: '1px solid #E2E8F0',
+                        width: '15%',
+                      }}
+                    >
+                      Category
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        py: 1.4,
+                        px: 1.5,
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: '#1E293B',
+                        letterSpacing: '0.04em',
+                        textAlign: 'left',
+                        borderBottom: '1px solid #E2E8F0',
+                        borderRight: '1px solid #E2E8F0',
+                        width: '24%',
+                      }}
+                    >
+                      Name of the Products
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        py: 1.4,
+                        px: 1,
+                        fontSize: '11px',
                         fontWeight: 700,
                         color: '#1E293B',
                         letterSpacing: '0.04em',
                         textAlign: 'center',
                         borderBottom: '1px solid #E2E8F0',
                         borderRight: '1px solid #E2E8F0',
-                        width: '30%',
+                        width: '10%',
                       }}
                     >
-                      PARTICULAR
+                      Rate (₹)
                     </TableCell>
                     <TableCell
                       sx={{
                         py: 1.4,
-                        px: 1.5,
-                        fontSize: '11.5px',
+                        px: 1,
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: '#1E293B',
+                        letterSpacing: '0.04em',
+                        textAlign: 'center',
+                        borderBottom: '1px solid #E2E8F0',
+                        borderRight: '1px solid #E2E8F0',
+                        width: '10%',
+                      }}
+                    >
+                      Rate Per
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        py: 1.4,
+                        px: 1,
+                        fontSize: '11px',
                         fontWeight: 700,
                         color: '#1E293B',
                         letterSpacing: '0.04em',
@@ -2890,69 +3232,54 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                         width: '14%',
                       }}
                     >
-                      CASE
+                      Case Contents (Approx.)
                     </TableCell>
                     <TableCell
                       sx={{
                         py: 1.4,
-                        px: 1.5,
-                        fontSize: '11.5px',
+                        px: 1,
+                        fontSize: '11px',
                         fontWeight: 700,
                         color: '#1E293B',
                         letterSpacing: '0.04em',
                         textAlign: 'center',
                         borderBottom: '1px solid #E2E8F0',
                         borderRight: '1px solid #E2E8F0',
-                        width: '14%',
+                        width: '8%',
                       }}
                     >
-                      RATE
+                      Cases
                     </TableCell>
                     <TableCell
                       sx={{
                         py: 1.4,
-                        px: 1.5,
-                        fontSize: '11.5px',
+                        px: 1,
+                        fontSize: '11px',
                         fontWeight: 700,
                         color: '#1E293B',
                         letterSpacing: '0.04em',
                         textAlign: 'center',
                         borderBottom: '1px solid #E2E8F0',
                         borderRight: '1px solid #E2E8F0',
-                        width: '14%',
+                        width: '11%',
                       }}
                     >
-                      PKT / UNITS
+                      Amount
                     </TableCell>
                     <TableCell
                       sx={{
                         py: 1.4,
-                        px: 1.5,
-                        fontSize: '11.5px',
+                        px: 1,
+                        fontSize: '11px',
                         fontWeight: 700,
                         color: '#1E293B',
                         letterSpacing: '0.04em',
                         textAlign: 'center',
                         borderBottom: '1px solid #E2E8F0',
-                        width: '14%',
+                        width: '9%',
                       }}
                     >
-                      AMOUNT
-                    </TableCell>
-                    <TableCell
-                      sx={{
-                        py: 1.4,
-                        px: 1.5,
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        color: '#1E293B',
-                        letterSpacing: '0.04em',
-                        textAlign: 'center',
-                        borderBottom: '1px solid #E2E8F0',
-                        width: '14%',
-                      }}
-                    >
-                      ACTION
+                      Action
                     </TableCell>
                   </TableRow>
                 </TableHead>
@@ -2978,6 +3305,48 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                             },
                           }}
                         >
+                          <TableCell
+                            sx={{
+                              borderBottom: '1px solid #E2E8F0',
+                              borderRight: '1px solid #E2E8F0',
+                              fontWeight: 600,
+                              fontSize: '12px',
+                              color: '#475569',
+                              py: isEditing ? 0.8 : 1.2,
+                            }}
+                          >
+                            {isEditing ? (
+                              <TextField
+                                size="small"
+                                placeholder="Category"
+                                value={editRowData.category}
+                                onChange={(e) =>
+                                  setEditRowData((prev) => ({ ...prev, category: e.target.value }))
+                                }
+                                slotProps={{
+                                  input: {
+                                    sx: { fontSize: '12px', backgroundColor: '#FFFFFF', '& input': { py: 0.5, px: 0.8 } },
+                                  },
+                                }}
+                                sx={{ width: '100%' }}
+                              />
+                            ) : row.category ? (
+                              <Chip
+                                label={row.category}
+                                size="small"
+                                sx={{
+                                  fontSize: '10.5px',
+                                  fontWeight: 600,
+                                  backgroundColor: '#F1F5F9',
+                                  color: '#334155',
+                                  border: '1px solid #E2E8F0',
+                                }}
+                              />
+                            ) : (
+                              '-'
+                            )}
+                          </TableCell>
+
                           <TableCell
                             sx={{
                               borderBottom: '1px solid #E2E8F0',
@@ -3085,50 +3454,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                               <TextField
                                 size="small"
                                 type="number"
-                                value={editRowData.quantity}
-                                onChange={(e) =>
-                                  setEditRowData((prev) => ({ ...prev, quantity: e.target.value }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleSaveEditRow(row.id);
-                                  } else if (e.key === 'Escape') {
-                                    handleCancelEditRow();
-                                  }
-                                }}
-                                slotProps={{
-                                  input: {
-                                    sx: {
-                                      fontSize: '13px',
-                                      fontWeight: 700,
-                                      textAlign: 'center',
-                                      backgroundColor: '#FFFFFF',
-                                      '& input': { textAlign: 'center', py: 0.5, px: 0.5 },
-                                    },
-                                  },
-                                }}
-                                sx={{ width: '80px' }}
-                              />
-                            ) : (
-                              row.quantity
-                            )}
-                          </TableCell>
-
-                          <TableCell
-                            align="center"
-                            sx={{
-                              borderBottom: '1px solid #E2E8F0',
-                              borderRight: '1px solid #E2E8F0',
-                              fontWeight: 600,
-                              fontSize: '13px',
-                              py: isEditing ? 0.8 : 1.2,
-                            }}
-                          >
-                            {isEditing ? (
-                              <TextField
-                                size="small"
-                                type="number"
                                 value={editRowData.rate}
                                 onChange={(e) =>
                                   setEditRowData((prev) => ({ ...prev, rate: e.target.value }))
@@ -3152,10 +3477,72 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                                     },
                                   },
                                 }}
-                                sx={{ width: '85px' }}
+                                sx={{ width: '80px' }}
                               />
                             ) : (
                               row.rate
+                            )}
+                          </TableCell>
+
+                          <TableCell
+                            align="center"
+                            sx={{
+                              borderBottom: '1px solid #E2E8F0',
+                              borderRight: '1px solid #E2E8F0',
+                              fontWeight: 500,
+                              fontSize: '12.5px',
+                              color: '#475569',
+                              py: isEditing ? 0.8 : 1.2,
+                            }}
+                          >
+                            {isEditing ? (
+                              <TextField
+                                size="small"
+                                placeholder="Rate Per"
+                                value={editRowData.ratePer}
+                                onChange={(e) =>
+                                  setEditRowData((prev) => ({ ...prev, ratePer: e.target.value }))
+                                }
+                                slotProps={{
+                                  input: {
+                                    sx: { fontSize: '12px', backgroundColor: '#FFFFFF', '& input': { textAlign: 'center', py: 0.5, px: 0.5 } },
+                                  },
+                                }}
+                                sx={{ width: '80px' }}
+                              />
+                            ) : (
+                              row.ratePer || '-'
+                            )}
+                          </TableCell>
+
+                          <TableCell
+                            align="center"
+                            sx={{
+                              borderBottom: '1px solid #E2E8F0',
+                              borderRight: '1px solid #E2E8F0',
+                              fontWeight: 500,
+                              fontSize: '12.5px',
+                              color: '#475569',
+                              py: isEditing ? 0.8 : 1.2,
+                            }}
+                          >
+                            {isEditing ? (
+                              <TextField
+                                size="small"
+                                placeholder="Case Contents"
+                                value={editRowData.caseContents}
+                                onChange={(e) =>
+                                  setEditRowData((prev) => ({ ...prev, caseContents: e.target.value }))
+                                }
+                                slotProps={{
+                                  input: {
+                                    sx: { fontSize: '12px', backgroundColor: '#FFFFFF', '& input': { textAlign: 'center', py: 0.5, px: 0.5 } },
+                                  },
+                                }}
+                                sx={{ width: '100px' }}
+                              />
+                            ) : (
+                              row.caseContents || '-'
                             )}
                           </TableCell>
 
@@ -3173,10 +3560,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                               <TextField
                                 size="small"
                                 type="number"
-                                placeholder="1"
-                                value={editRowData.pktUnit}
+                                value={editRowData.quantity}
                                 onChange={(e) =>
-                                  setEditRowData((prev) => ({ ...prev, pktUnit: e.target.value }))
+                                  setEditRowData((prev) => ({ ...prev, quantity: e.target.value }))
                                 }
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
@@ -3200,7 +3586,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                                 sx={{ width: '70px' }}
                               />
                             ) : (
-                              row.pktUnit
+                              row.quantity
                             )}
                           </TableCell>
 
@@ -3258,7 +3644,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                               </Box>
                             ) : (
                               <Box sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 0.6 }}>
-                                <Tooltip title="Edit Product Item (Cases, Rate, Pkt/Unit)" arrow>
+                                <Tooltip title="Edit Product Item" arrow>
                                   <IconButton
                                     size="small"
                                     onClick={() => handleStartEditRow(row)}
@@ -3301,6 +3687,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   ) : (
                     <>
                       <TableRow sx={{ height: '65px' }}>
+                        <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
+                        <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
                         <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
                         <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
                         <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
@@ -5413,25 +5801,39 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
               <TableHead>
                 <TableRow sx={{ backgroundColor: '#F8FAFC' }}>
                   <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '45px' }}>S.No</TableCell>
-                  <TableCell sx={{ fontSize: '11px', fontWeight: 700 }}>Particular / Item</TableCell>
-                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '90px' }}>Qty</TableCell>
-                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '90px' }}>Rate (₹)</TableCell>
-                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '90px' }}>Unit</TableCell>
-                  <TableCell align="right" sx={{ fontSize: '11px', fontWeight: 700, width: '110px' }}>Amount (₹)</TableCell>
-                  <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 700, width: '50px' }}>Del</TableCell>
+                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '115px' }}>Category</TableCell>
+                  <TableCell sx={{ fontSize: '11px', fontWeight: 700 }}>Name of the Products</TableCell>
+                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '80px' }}>Rate (₹)</TableCell>
+                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '85px' }}>Rate Per</TableCell>
+                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '125px' }}>Case Contents (Approx.)</TableCell>
+                  <TableCell sx={{ fontSize: '11px', fontWeight: 700, width: '70px' }}>Cases</TableCell>
+                  <TableCell align="right" sx={{ fontSize: '11px', fontWeight: 700, width: '105px' }}>Amount (₹)</TableCell>
+                  <TableCell align="center" sx={{ fontSize: '11px', fontWeight: 700, width: '45px' }}>Del</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {editBillForm.products.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12.5px' }}>
+                    <TableCell colSpan={9} align="center" sx={{ py: 3, color: '#64748B', fontSize: '12.5px' }}>
                       No items. Click "+ Add Item" above to add products.
                     </TableCell>
                   </TableRow>
                 ) : (
                   editBillForm.products.map((prod, idx) => (
                     <TableRow key={prod.id || idx}>
-                      <TableCell sx={{ fontSize: '12px', fontWeight: 600 }}>{idx + 1}</TableCell>
+                      <TableCell sx={{ fontSize: '12px', fontWeight: 600 }}>{prod.slNo || idx + 1}</TableCell>
+                      <TableCell>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          placeholder="Category"
+                          value={prod.category || ''}
+                          onChange={(e) => handleUpdateEditProductRow(idx, 'category', e.target.value)}
+                          slotProps={{
+                            input: { sx: { fontSize: '12px', height: '32px' } },
+                          }}
+                        />
+                      </TableCell>
                       <TableCell>
                         <TextField
                           fullWidth
@@ -5441,18 +5843,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                           onChange={(e) => handleUpdateEditProductRow(idx, 'particular', e.target.value)}
                           slotProps={{
                             input: { sx: { fontSize: '12.5px', fontWeight: 600, height: '32px' } },
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <TextField
-                          fullWidth
-                          size="small"
-                          placeholder="Qty"
-                          value={prod.quantity}
-                          onChange={(e) => handleUpdateEditProductRow(idx, 'quantity', e.target.value)}
-                          slotProps={{
-                            input: { sx: { fontSize: '12.5px', height: '32px' } },
                           }}
                         />
                       </TableCell>
@@ -5472,9 +5862,33 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                         <TextField
                           fullWidth
                           size="small"
-                          placeholder="Pkt/Bag"
-                          value={prod.pktUnit}
-                          onChange={(e) => handleUpdateEditProductRow(idx, 'pktUnit', e.target.value)}
+                          placeholder="Rate Per"
+                          value={prod.ratePer || ''}
+                          onChange={(e) => handleUpdateEditProductRow(idx, 'ratePer', e.target.value)}
+                          slotProps={{
+                            input: { sx: { fontSize: '12px', height: '32px' } },
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          placeholder="Case Contents"
+                          value={prod.caseContents || ''}
+                          onChange={(e) => handleUpdateEditProductRow(idx, 'caseContents', e.target.value)}
+                          slotProps={{
+                            input: { sx: { fontSize: '12px', height: '32px' } },
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          placeholder="Cases"
+                          value={prod.quantity}
+                          onChange={(e) => handleUpdateEditProductRow(idx, 'quantity', e.target.value)}
                           slotProps={{
                             input: { sx: { fontSize: '12.5px', height: '32px' } },
                           }}

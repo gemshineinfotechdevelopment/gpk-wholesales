@@ -2,10 +2,14 @@ import React from 'react';
 import { getStoredTaxBasePerCase } from '../services/api';
 
 export interface BillPrintProduct {
+  slNo?: string | number;
+  category?: string;
   particular: string;
   quantity: string | number;
   rate: string | number;
   pktUnit: string | number;
+  ratePer?: string;
+  caseContents?: string;
   amount: string | number;
   isAdditional?: boolean;
   companyName?: string;
@@ -241,22 +245,28 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
       >
         <thead>
           <tr style={{ backgroundColor: '#0F172A', color: '#FFFFFF' }}>
-            <th style={{ border: '1px solid #0F172A', padding: '8px 6px', textAlign: 'center', width: '45px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' }}>
+            <th style={{ border: '1px solid #0F172A', padding: '8px 5px', textAlign: 'center', width: '42px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
               S.No
             </th>
-            <th style={{ border: '1px solid #0F172A', padding: '8px 10px', textAlign: 'left', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' }}>
-              Particular / Product Description
+            <th style={{ border: '1px solid #0F172A', padding: '8px 6px', textAlign: 'left', width: '110px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
+              Category
             </th>
-            <th style={{ border: '1px solid #0F172A', padding: '8px 6px', textAlign: 'center', width: '75px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' }}>
-              Cases
+            <th style={{ border: '1px solid #0F172A', padding: '8px 8px', textAlign: 'left', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
+              Name of the Products
             </th>
-            <th style={{ border: '1px solid #0F172A', padding: '8px 8px', textAlign: 'right', width: '85px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' }}>
+            <th style={{ border: '1px solid #0F172A', padding: '8px 6px', textAlign: 'right', width: '76px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
               Rate (₹)
             </th>
-            <th style={{ border: '1px solid #0F172A', padding: '8px 6px', textAlign: 'center', width: '80px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' }}>
-              Pkt / Unit
+            <th style={{ border: '1px solid #0F172A', padding: '8px 5px', textAlign: 'center', width: '72px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
+              Rate Per
             </th>
-            <th style={{ border: '1px solid #0F172A', padding: '8px 10px', textAlign: 'right', width: '110px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase' }}>
+            <th style={{ border: '1px solid #0F172A', padding: '8px 5px', textAlign: 'center', width: '105px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
+              Case Contents (Approx.)
+            </th>
+            <th style={{ border: '1px solid #0F172A', padding: '8px 5px', textAlign: 'center', width: '56px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
+              Cases
+            </th>
+            <th style={{ border: '1px solid #0F172A', padding: '8px 8px', textAlign: 'right', width: '96px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase' }}>
               Amount (₹)
             </th>
           </tr>
@@ -264,7 +274,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
         <tbody>
           {(bill.products || []).length === 0 ? (
             <tr>
-              <td colSpan={6} style={{ border: '1px solid #CBD5E1', textAlign: 'center', padding: '16px', color: '#64748B' }}>
+              <td colSpan={8} style={{ border: '1px solid #CBD5E1', textAlign: 'center', padding: '16px', color: '#64748B' }}>
                 No product items in bill
               </td>
             </tr>
@@ -272,10 +282,13 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
             (bill.products || []).map((item, idx) => {
               const numAmt = parseFloat(String(item.amount).replace(/,/g, '')) || 0;
               const isEven = idx % 2 === 1;
+              const ratePerDisplay = item.ratePer && item.ratePer.trim() ? item.ratePer : (item.pktUnit && item.pktUnit !== '-' ? item.pktUnit : '-');
+              const caseContentsDisplay = item.caseContents && item.caseContents.trim() ? item.caseContents : '-';
               return (
                 <tr key={idx} style={{ backgroundColor: isEven ? '#F8FAFC' : '#FFFFFF' }}>
-                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 6px', textAlign: 'center', color: '#475569', fontWeight: 600 }}>{idx + 1}</td>
-                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 10px', fontWeight: 700, color: '#0F172A' }}>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 5px', textAlign: 'center', color: '#475569', fontWeight: 600 }}>{item.slNo || idx + 1}</td>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 6px', textAlign: 'left', color: '#475569', fontWeight: 600, fontSize: '11px' }}>{item.category || '-'}</td>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 8px', fontWeight: 700, color: '#0F172A' }}>
                     {item.particular || '-'}
                     {item.companyName && (
                       <span style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#2563EB', marginTop: '2px' }}>
@@ -283,10 +296,11 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill }) =>
                       </span>
                     )}
                   </td>
-                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 6px', textAlign: 'center', fontWeight: 700, color: '#0F172A' }}>{item.quantity || '-'}</td>
-                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 8px', textAlign: 'right', color: '#334155' }}>₹ {(parseFloat(String(item.rate)) || 0).toFixed(2)}</td>
-                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 6px', textAlign: 'center', color: '#64748B' }}>{item.pktUnit && item.pktUnit !== '-' ? item.pktUnit : '-'}</td>
-                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 6px', textAlign: 'right', color: '#334155' }}>₹ {(parseFloat(String(item.rate)) || 0).toFixed(2)}</td>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 5px', textAlign: 'center', color: '#64748B' }}>{ratePerDisplay}</td>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 5px', textAlign: 'center', color: '#64748B' }}>{caseContentsDisplay}</td>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 5px', textAlign: 'center', fontWeight: 700, color: '#0F172A' }}>{item.quantity || '-'}</td>
+                  <td style={{ border: '1px solid #CBD5E1', padding: '7px 8px', textAlign: 'right', fontWeight: 800, color: '#0F172A' }}>
                     ₹ {numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </td>
                 </tr>

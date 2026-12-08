@@ -99,17 +99,22 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [companySearchTerm, setCompanySearchTerm] = useState('');
 
   // Add / Edit Modal State
   const [openModal, setOpenModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
   const [formData, setFormData] = useState({
+    slNo: '',
+    category: '',
     name: '',
     company: '',
     caseCount: '',
     rate: '',
     pktUnit: '1',
+    ratePer: '',
+    caseContents: '',
   });
   const [modalLoading, setModalLoading] = useState(false);
 
@@ -167,6 +172,23 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
     );
   }, [companies, companySearchTerm]);
 
+  // Distinct categories available in the current view (company or all products)
+  const availableCategories = useMemo(() => {
+    let list = products;
+    if (activeCompany) {
+      list = list.filter(
+        (p) => (p.company || '').trim().toLowerCase() === activeCompany.name.trim().toLowerCase()
+      );
+    }
+    const set = new Set<string>();
+    list.forEach((p) => {
+      if (p.category && p.category.trim()) {
+        set.add(p.category.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [products, activeCompany]);
+
   // Filtered products when inside a company or in All Products view
   const currentCompanyProducts = useMemo(() => {
     let list = products;
@@ -175,27 +197,45 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
         (p) => (p.company || '').trim().toLowerCase() === activeCompany.name.trim().toLowerCase()
       );
     }
-    if (!searchTerm.trim()) return list;
-    const term = searchTerm.toLowerCase().trim();
-    return list.filter(
-      (p) =>
-        p.name.toLowerCase().includes(term) ||
-        String(p.slNo).includes(term) ||
-        (p.company && p.company.toLowerCase().includes(term)) ||
-        (p.pktUnit && p.pktUnit.toLowerCase().includes(term))
-    );
-  }, [products, activeCompany, searchTerm]);
+    if (categoryFilter) {
+      list = list.filter(
+        (p) => (p.category || '').trim().toLowerCase() === categoryFilter.trim().toLowerCase()
+      );
+    }
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase().trim();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(term) ||
+          (p.category && p.category.toLowerCase().includes(term)) ||
+          String(p.slNo).includes(term) ||
+          (p.company && p.company.toLowerCase().includes(term)) ||
+          (p.ratePer && p.ratePer.toLowerCase().includes(term)) ||
+          (p.caseContents && p.caseContents.toLowerCase().includes(term)) ||
+          (p.pktUnit && p.pktUnit.toLowerCase().includes(term))
+      );
+    }
+    return [...list].sort((a, b) => (Number(a.slNo) || 0) - (Number(b.slNo) || 0));
+  }, [products, activeCompany, categoryFilter, searchTerm]);
 
   // Open Add modal for a specific company
   const handleOpenAddForCompany = (companyName?: string) => {
     setEditingProduct(null);
     const targetComp = companyName || activeCompany?.name || (companies[0]?.name || '');
+    const companyProducts = products.filter(
+      (p) => (p.company || '').trim().toLowerCase() === targetComp.trim().toLowerCase()
+    );
+    const maxSlNo = companyProducts.reduce((max, p) => Math.max(max, Number(p.slNo) || 0), 0);
     setFormData({
+      slNo: String(maxSlNo + 1),
+      category: '',
       name: '',
       company: targetComp,
       caseCount: '',
       rate: '',
       pktUnit: '1',
+      ratePer: '',
+      caseContents: '',
     });
     setOpenModal(true);
   };
@@ -213,11 +253,15 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
     setEditingProduct(product);
     const resolvedCompany = resolveCompanyOptionName(product.company || activeCompany?.name || '');
     setFormData({
+      slNo: product.slNo !== undefined && product.slNo !== null ? String(product.slNo) : '',
+      category: product.category || '',
       name: product.name || '',
       company: resolvedCompany,
       caseCount: product.caseCount !== undefined && product.caseCount !== null ? String(product.caseCount) : '',
       rate: product.rate !== undefined && product.rate !== null ? String(product.rate) : '',
       pktUnit: product.pktUnit || '1',
+      ratePer: product.ratePer || '',
+      caseContents: product.caseContents || '',
     });
     setOpenModal(true);
   };
@@ -230,23 +274,38 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
 
     try {
       setModalLoading(true);
-      const payload = {
+      const parsedSlNo = Number(formData.slNo);
+      const trimmedCaseContents = formData.caseContents.trim();
+      const leadingCaseMatch = trimmedCaseContents.match(/^\s*(\d+(?:\.\d+)?)/);
+      const derivedCaseCount = leadingCaseMatch
+        ? parseFloat(leadingCaseMatch[1])
+        : formData.caseCount
+          ? parseFloat(formData.caseCount)
+          : 0;
+      const trimmedRatePer = formData.ratePer.trim();
+      const derivedPktUnit = /^\d+(?:\.\d+)?$/.test(trimmedRatePer)
+        ? trimmedRatePer
+        : formData.pktUnit.trim() || '1';
+
+      const payload: Record<string, any> = {
         name: formData.name.trim(),
+        category: formData.category.trim(),
         company: formData.company.trim(),
-        caseCount: formData.caseCount ? parseFloat(formData.caseCount) : 0,
+        caseCount: isNaN(derivedCaseCount) ? 0 : derivedCaseCount,
         rate: formData.rate ? parseFloat(formData.rate) : 0,
-        pktUnit: formData.pktUnit.trim() || '1',
+        pktUnit: derivedPktUnit,
+        ratePer: trimmedRatePer,
+        caseContents: trimmedCaseContents,
       };
+      if (Number.isFinite(parsedSlNo) && parsedSlNo > 0) {
+        payload.slNo = parsedSlNo;
+      }
 
       if (editingProduct) {
         const id = editingProduct._id || editingProduct.id || '';
         await ProductsApi.update(id, payload);
       } else {
-        const nextSlNo = products.length + 1;
-        await ProductsApi.create({
-          slNo: nextSlNo,
-          ...payload,
-        });
+        await ProductsApi.create(payload);
       }
       setOpenModal(false);
       const updatedProducts = await ProductsApi.getAll();
@@ -319,16 +378,20 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
     try {
       setBulkSubmitting(true);
       setBulkError('');
-      const preparedProducts = bulkRows.map((r) => ({
-        name: r.name,
-        category: r.category || '',
-        caseCount: r.caseCount,
-        rate: r.rate,
-        pktUnit: r.pktUnit,
-        ratePer: r.ratePer || '',
-        caseContents: r.caseContents || '',
-        company: resolveCompanyOptionName(r.company || bulkCompany || ''),
-      }));
+      const preparedProducts = bulkRows.map((r, idx) => {
+        const parsedSlNo = Number(r.slNo);
+        return {
+          slNo: Number.isFinite(parsedSlNo) && parsedSlNo > 0 ? parsedSlNo : idx + 1,
+          name: r.name,
+          category: r.category || '',
+          caseCount: r.caseCount,
+          rate: r.rate,
+          pktUnit: r.pktUnit,
+          ratePer: r.ratePer || '',
+          caseContents: r.caseContents || '',
+          company: resolveCompanyOptionName(r.company || bulkCompany || ''),
+        };
+      });
 
       await ProductsApi.bulkCreate({
         company: bulkCompany,
@@ -399,6 +462,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                     setActiveCompany(null);
                     setShowAllProductsView(false);
                     setSearchTerm('');
+                    setCategoryFilter('');
                   }}
                   startIcon={<ArrowBackRoundedIcon sx={{ fontSize: 18 }} />}
                   sx={{
@@ -447,7 +511,10 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
               <>
                 <Button
                   size="small"
-                  onClick={() => setShowAllProductsView(false)}
+                  onClick={() => {
+                    setShowAllProductsView(false);
+                    setCategoryFilter('');
+                  }}
                   startIcon={<ArrowBackRoundedIcon sx={{ fontSize: 18 }} />}
                   sx={{
                     color: '#FFFFFF',
@@ -553,6 +620,37 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                     </IconButton>
                   )}
                 </Box>
+
+                {/* Category Filter inside Company */}
+                {availableCategories.length > 0 && (
+                  <TextField
+                    select
+                    size="small"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    slotProps={{
+                      select: { displayEmpty: true },
+                      input: {
+                        sx: {
+                          height: '36px',
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: '6px',
+                          fontSize: '12.5px',
+                          fontWeight: 600,
+                          color: '#0F172A',
+                          minWidth: '150px',
+                        },
+                      },
+                    }}
+                  >
+                    <MenuItem value="">All Categories</MenuItem>
+                    {availableCategories.map((cat) => (
+                      <MenuItem key={cat} value={cat}>
+                        {cat}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
 
                 {/* Print List Button */}
                 <Button
@@ -724,6 +822,36 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                     </IconButton>
                   )}
                 </Box>
+
+                {availableCategories.length > 0 && (
+                  <TextField
+                    select
+                    size="small"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    slotProps={{
+                      select: { displayEmpty: true },
+                      input: {
+                        sx: {
+                          height: '36px',
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: '6px',
+                          fontSize: '12.5px',
+                          fontWeight: 600,
+                          color: '#0F172A',
+                          minWidth: '150px',
+                        },
+                      },
+                    }}
+                  >
+                    <MenuItem value="">All Categories</MenuItem>
+                    {availableCategories.map((cat) => (
+                      <MenuItem key={cat} value={cat}>
+                        {cat}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
 
                 <Button
                   variant="contained"
@@ -1005,10 +1133,24 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                       color: '#1E293B',
                       letterSpacing: '0.04em',
                       borderBottom: '1px solid #E2E8F0',
-                      width: '80px',
+                      width: '75px',
                     }}
                   >
-                    SL.NO
+                    S.NO
+                  </TableCell>
+                  <TableCell
+                    sx={{
+                      py: 1.5,
+                      px: 2,
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      color: '#1E293B',
+                      letterSpacing: '0.04em',
+                      borderBottom: '1px solid #E2E8F0',
+                      minWidth: '150px',
+                    }}
+                  >
+                    CATEGORY
                   </TableCell>
                   <TableCell
                     sx={{
@@ -1021,7 +1163,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                       borderBottom: '1px solid #E2E8F0',
                     }}
                   >
-                    PRODUCT NAME
+                    NAME OF THE PRODUCTS
                   </TableCell>
                   {showAllProductsView && (
                     <TableCell
@@ -1039,7 +1181,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                     </TableCell>
                   )}
                   <TableCell
-                    align="center"
+                    align="right"
                     sx={{
                       py: 1.5,
                       px: 2,
@@ -1048,13 +1190,13 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                       color: '#1E293B',
                       letterSpacing: '0.04em',
                       borderBottom: '1px solid #E2E8F0',
-                      width: '100px',
+                      width: '115px',
                     }}
                   >
-                    CASE
+                    RATE (₹)
                   </TableCell>
                   <TableCell
-                    align="right"
+                    align="center"
                     sx={{
                       py: 1.5,
                       px: 2,
@@ -1066,7 +1208,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                       width: '120px',
                     }}
                   >
-                    RATE
+                    RATE PER
                   </TableCell>
                   <TableCell
                     align="center"
@@ -1078,10 +1220,10 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                       color: '#1E293B',
                       letterSpacing: '0.04em',
                       borderBottom: '1px solid #E2E8F0',
-                      width: '110px',
+                      width: '165px',
                     }}
                   >
-                    PKTS/UNIT
+                    CASE CONTENTS (APPROX.)
                   </TableCell>
                   <TableCell
                     align="center"
@@ -1118,14 +1260,14 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={showAllProductsView ? 8 : 7} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={showAllProductsView ? 9 : 8} align="center" sx={{ py: 6 }}>
                       <CircularProgress size={32} sx={{ color: '#1D4ED8' }} />
                     </TableCell>
                   </TableRow>
                 ) : currentCompanyProducts.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={showAllProductsView ? 8 : 7}
+                      colSpan={showAllProductsView ? 9 : 8}
                       align="center"
                       sx={{ py: 6, color: '#64748B' }}
                     >
@@ -1193,7 +1335,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                           },
                         }}
                       >
-                        {/* SL.NO */}
+                        {/* S.No */}
                         <TableCell
                           sx={{
                             py: 1.6,
@@ -1207,7 +1349,32 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                           {product.slNo || index + 1}
                         </TableCell>
 
-                        {/* Product Name */}
+                        {/* Category */}
+                        <TableCell
+                          sx={{
+                            py: 1.6,
+                            px: 2,
+                            borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
+                          }}
+                        >
+                          {product.category ? (
+                            <Chip
+                              label={product.category}
+                              size="small"
+                              sx={{
+                                backgroundColor: '#F1F5F9',
+                                color: '#334155',
+                                fontWeight: 600,
+                                fontSize: '11.5px',
+                                border: '1px solid #E2E8F0',
+                              }}
+                            />
+                          ) : (
+                            <Typography sx={{ fontSize: '13px', color: '#94A3B8' }}>-</Typography>
+                          )}
+                        </TableCell>
+
+                        {/* Name of the Products */}
                         <TableCell
                           sx={{
                             py: 1.6,
@@ -1242,6 +1409,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                                   if (compObj) {
                                     setActiveCompany(compObj);
                                     setShowAllProductsView(false);
+                                    setCategoryFilter('');
                                   }
                                 }}
                                 sx={{
@@ -1260,24 +1428,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                           </TableCell>
                         )}
 
-                        {/* Case */}
-                        <TableCell
-                          align="center"
-                          sx={{
-                            py: 1.6,
-                            px: 2,
-                            fontSize: '13.5px',
-                            fontWeight: 600,
-                            color: '#334155',
-                            borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
-                          }}
-                        >
-                          {product.caseCount !== undefined && product.caseCount !== null && product.caseCount > 0
-                            ? product.caseCount
-                            : '-'}
-                        </TableCell>
-
-                        {/* Rate */}
+                        {/* Rate (₹) */}
                         <TableCell
                           align="right"
                           sx={{
@@ -1294,7 +1445,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                             : '-'}
                         </TableCell>
 
-                        {/* Pkts/Unit */}
+                        {/* Rate Per */}
                         <TableCell
                           align="center"
                           sx={{
@@ -1306,7 +1457,25 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                             borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
                           }}
                         >
-                          {product.pktUnit || '1'}
+                          {product.ratePer || product.pktUnit || '-'}
+                        </TableCell>
+
+                        {/* Case Contents (Approx.) */}
+                        <TableCell
+                          align="center"
+                          sx={{
+                            py: 1.6,
+                            px: 2,
+                            fontSize: '13.5px',
+                            fontWeight: 600,
+                            color: '#334155',
+                            borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
+                          }}
+                        >
+                          {product.caseContents ||
+                            (product.caseCount !== undefined && product.caseCount !== null && product.caseCount > 0
+                              ? product.caseCount
+                              : '-')}
                         </TableCell>
 
                         {/* Edit Button */}
@@ -1404,10 +1573,49 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
         </DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-            {/* Product Name */}
+            {/* S.No & Category */}
+            <Box sx={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: 1.5 }}>
+              <Box>
+                <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
+                  S.No
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="number"
+                  placeholder="1"
+                  value={formData.slNo}
+                  onChange={(e) => setFormData({ ...formData, slNo: e.target.value })}
+                  slotProps={{
+                    input: {
+                      sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },
+                    },
+                  }}
+                />
+              </Box>
+              <Box>
+                <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
+                  Category
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="e.g. ONE SOUND CRACKERS"
+                  value={formData.category}
+                  onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  slotProps={{
+                    input: {
+                      sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },
+                    },
+                  }}
+                />
+              </Box>
+            </Box>
+
+            {/* Name of the Products */}
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                Product Name *
+                Name of the Products *
               </Typography>
               <TextField
                 autoFocus
@@ -1484,27 +1692,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
             </Box>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
-              {/* Case */}
-              <Box>
-                <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                  Case
-                </Typography>
-                <TextField
-                  fullWidth
-                  size="small"
-                  type="number"
-                  placeholder="e.g. 10"
-                  value={formData.caseCount}
-                  onChange={(e) => setFormData({ ...formData, caseCount: e.target.value })}
-                  slotProps={{
-                    input: {
-                      sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },
-                    },
-                  }}
-                />
-              </Box>
-
-              {/* Rate */}
+              {/* Rate (₹) */}
               <Box>
                 <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
                   Rate (₹)
@@ -1524,17 +1712,36 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                 />
               </Box>
 
-              {/* Pkts/Unit */}
+              {/* Rate Per */}
               <Box>
                 <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                  Pkts/Unit
+                  Rate Per
                 </Typography>
                 <TextField
                   fullWidth
                   size="small"
-                  placeholder="e.g. 1 or 10"
-                  value={formData.pktUnit}
-                  onChange={(e) => setFormData({ ...formData, pktUnit: e.target.value })}
+                  placeholder="e.g. 1 Box / 1 Pkt"
+                  value={formData.ratePer}
+                  onChange={(e) => setFormData({ ...formData, ratePer: e.target.value })}
+                  slotProps={{
+                    input: {
+                      sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },
+                    },
+                  }}
+                />
+              </Box>
+
+              {/* Case Contents (Approx.) */}
+              <Box>
+                <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
+                  Case Contents (Approx.)
+                </Typography>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="e.g. 100 Pkts"
+                  value={formData.caseContents}
+                  onChange={(e) => setFormData({ ...formData, caseContents: e.target.value })}
                   slotProps={{
                     input: {
                       sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' },

@@ -80,6 +80,31 @@ const detectHeaderRowIndex = (worksheet: XLSX.WorkSheet): number => {
 };
 
 /**
+ * Propagates values from the top-left cell of merged ranges to all cells in each merge
+ * so merged Category/group cells are preserved on every parsed row.
+ */
+const expandMergedCells = (worksheet: XLSX.WorkSheet): void => {
+  const merges = worksheet['!merges'];
+  if (!merges || merges.length === 0) return;
+
+  for (const merge of merges) {
+    const topLeftAddr = XLSX.utils.encode_cell({ r: merge.s.r, c: merge.s.c });
+    const topLeftCell = worksheet[topLeftAddr];
+    if (!topLeftCell) continue;
+
+    for (let r = merge.s.r; r <= merge.e.r; r++) {
+      for (let c = merge.s.c; c <= merge.e.c; c++) {
+        if (r === merge.s.r && c === merge.s.c) continue;
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!worksheet[addr]) {
+          worksheet[addr] = { ...topLeftCell };
+        }
+      }
+    }
+  }
+};
+
+/**
  * Parses an Excel (.xlsx, .xls) or CSV file into product rows.
  * Expected columns:
  * - S.No
@@ -104,6 +129,7 @@ export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]
         }
 
         const worksheet = workbook.Sheets[firstSheetName];
+        expandMergedCells(worksheet);
         const headerRowIndex = detectHeaderRowIndex(worksheet);
 
         // Read sheet as JSON array starting at the detected header row

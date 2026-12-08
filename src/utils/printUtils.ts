@@ -139,17 +139,21 @@ export const generateBillHtml = (bill: BillPrintData): string => {
   const productRowsHtml = (bill.products || []).map((item, idx) => {
     const numAmt = parseFloat(String(item.amount).replace(/,/g, '')) || 0;
     const isEven = idx % 2 === 1;
+    const ratePerDisplay = item.ratePer && item.ratePer.trim() ? item.ratePer : (item.pktUnit && item.pktUnit !== '-' ? item.pktUnit : '-');
+    const caseContentsDisplay = item.caseContents && item.caseContents.trim() ? item.caseContents : '-';
     return `
       <tr style="background-color: ${isEven ? '#F8FAFC' : '#FFFFFF'};">
-        <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; color: #475569; font-weight: 600;">${idx + 1}</td>
-        <td style="border: 1px solid #CBD5E1; padding: 7px 10px; text-align: left; font-weight: 700; color: #0F172A;">
+        <td style="border: 1px solid #CBD5E1; padding: 6px 5px; text-align: center; color: #475569; font-weight: 600;">${item.slNo || idx + 1}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 6px; text-align: left; color: #475569; font-weight: 600; font-size: 11px;">${item.category || '-'}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; font-weight: 700; color: #0F172A;">
           ${item.particular || '-'}
           ${item.companyName ? `<div style="font-size: 10px; color: #2563EB; font-weight: 600; margin-top: 2px;">Brand: ${item.companyName}</div>` : ''}
         </td>
-        <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; font-weight: 700; color: #0F172A;">${item.quantity || '-'}</td>
-        <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: right; color: #334155;">₹ ${(parseFloat(String(item.rate)) || 0).toFixed(2)}</td>
-        <td style="border: 1px solid #CBD5E1; padding: 7px 8px; text-align: center; color: #64748B;">${item.pktUnit && item.pktUnit !== '-' ? item.pktUnit : '-'}</td>
-        <td style="border: 1px solid #CBD5E1; padding: 7px 10px; text-align: right; font-weight: 800; color: #0F172A;">₹ ${numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 6px; text-align: right; color: #334155;">₹ ${(parseFloat(String(item.rate)) || 0).toFixed(2)}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 5px; text-align: center; color: #64748B;">${ratePerDisplay}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 5px; text-align: center; color: #64748B;">${caseContentsDisplay}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 5px; text-align: center; font-weight: 700; color: #0F172A;">${item.quantity || '-'}</td>
+        <td style="border: 1px solid #CBD5E1; padding: 6px 8px; text-align: right; font-weight: 800; color: #0F172A;">₹ ${numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
       </tr>
     `;
   }).join('');
@@ -503,16 +507,18 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       <table class="prod-table" style="width: 100%; border-collapse: collapse; border: 1.5px solid #0F172A; font-size: 12px; margin-bottom: 14px;">
         <thead>
           <tr style="background-color: #0F172A;">
-            <th style="width: 6%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 11px;">S.No</th>
-            <th style="width: 45%; text-align: left; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 10px; font-weight: 800; font-size: 11px;">Particular / Product Description</th>
-            <th style="width: 10%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 11px;">Cases</th>
-            <th style="width: 12%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 11px;">Rate (₹)</th>
-            <th style="width: 12%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 11px;">Pkt / Unit</th>
-            <th style="width: 16%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 10px; font-weight: 800; font-size: 11px;">Amount (₹)</th>
+            <th style="width: 5%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10.5px;">S.No</th>
+            <th style="width: 14%; text-align: left; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10.5px;">Category</th>
+            <th style="width: 29%; text-align: left; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 10.5px;">Name of the Products</th>
+            <th style="width: 10%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10.5px;">Rate (₹)</th>
+            <th style="width: 9%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10.5px;">Rate Per</th>
+            <th style="width: 13%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10.5px;">Case Contents (Approx.)</th>
+            <th style="width: 7%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10.5px;">Cases</th>
+            <th style="width: 13%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 10.5px;">Amount (₹)</th>
           </tr>
         </thead>
         <tbody>
-          ${productRowsHtml || '<tr><td colspan="6" style="text-align:center; padding:14px; color:#64748B;">No product items attached.</td></tr>'}
+          ${productRowsHtml || '<tr><td colspan="8" style="text-align:center; padding:14px; color:#64748B;">No product items attached.</td></tr>'}
         </tbody>
       </table>
 
@@ -2181,14 +2187,16 @@ export const generateProductsListPrintHtml = (products: any[]): string => {
   const currentDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
   const rowsHtml = products.map((p, idx) => {
     const isEven = idx % 2 === 1;
+    const ratePerDisplay = p.ratePer || p.pktUnit || '-';
+    const caseContentsDisplay = p.caseContents || (p.caseCount ? String(p.caseCount) : '-');
     return `
     <tr style="background-color: ${isEven ? '#F8FAFC' : '#FFFFFF'};">
-      <td class="text-center" style="width:5%; border: 1px solid #CBD5E1; padding: 6px 4px;">${idx + 1}</td>
-      <td style="width:35%; font-weight:700; color:#0F172A; border: 1px solid #CBD5E1; padding: 6px 8px; word-break: break-word;">${p.name}</td>
-      <td style="width:22%; color:#475569; border: 1px solid #CBD5E1; padding: 6px 8px; word-break: break-word;">${p.company || '-'}</td>
-      <td class="text-center" style="width:12%; color:#64748B; border: 1px solid #CBD5E1; padding: 6px;">${p.caseCount || '-'}</td>
-      <td style="width:14%; text-align:right; font-weight:700; color:#1D4ED8; border: 1px solid #CBD5E1; padding: 6px 8px;">₹ ${(parseFloat(p.rate) || 0).toFixed(2)}</td>
-      <td class="text-center" style="width:12%; color:#64748B; border: 1px solid #CBD5E1; padding: 6px;">${p.pktUnit || '1'}</td>
+      <td class="text-center" style="width:6%; border: 1px solid #CBD5E1; padding: 6px 4px;">${p.slNo || idx + 1}</td>
+      <td style="width:18%; color:#475569; border: 1px solid #CBD5E1; padding: 6px 8px; word-break: break-word;">${p.category || '-'}</td>
+      <td style="width:32%; font-weight:700; color:#0F172A; border: 1px solid #CBD5E1; padding: 6px 8px; word-break: break-word;">${p.name}</td>
+      <td style="width:12%; text-align:right; font-weight:700; color:#1D4ED8; border: 1px solid #CBD5E1; padding: 6px 8px;">₹ ${(parseFloat(p.rate) || 0).toFixed(2)}</td>
+      <td class="text-center" style="width:14%; color:#64748B; border: 1px solid #CBD5E1; padding: 6px;">${ratePerDisplay}</td>
+      <td class="text-center" style="width:18%; color:#64748B; border: 1px solid #CBD5E1; padding: 6px;">${caseContentsDisplay}</td>
     </tr>
   `;
   }).join('');
@@ -2265,12 +2273,12 @@ export const generateProductsListPrintHtml = (products: any[]): string => {
       <table class="table">
         <thead>
           <tr>
-            <th class="text-center" style="width:5%;">S.No</th>
-            <th style="width:35%;">Product Name</th>
-            <th style="width:22%;">Company</th>
-            <th class="text-center" style="width:12%;">Case</th>
-            <th style="width:14%; text-align:right;">Rate</th>
-            <th class="text-center" style="width:12%;">Pkts/Unit</th>
+            <th class="text-center" style="width:6%;">S.No</th>
+            <th style="width:18%;">Category</th>
+            <th style="width:32%;">Name of the Products</th>
+            <th style="width:12%; text-align:right;">Rate (₹)</th>
+            <th class="text-center" style="width:14%;">Rate Per</th>
+            <th class="text-center" style="width:18%;">Case Contents (Approx.)</th>
           </tr>
         </thead>
         <tbody>

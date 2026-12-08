@@ -1,32 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Product } from '../models/Product';
 
-/**
- * Ensures all products have contiguous 1, 2, 3... serial numbers without gaps.
- */
-const resequenceProductSlNos = async (): Promise<void> => {
-  const allProducts = await Product.find({}, '_id slNo')
-    .sort({ slNo: 1, createdAt: 1, _id: 1 })
-    .lean();
-
-  const ops: any[] = [];
-  allProducts.forEach((prod: any, idx: number) => {
-    const expected = idx + 1;
-    if (prod.slNo !== expected) {
-      ops.push({
-        updateOne: {
-          filter: { _id: prod._id },
-          update: { $set: { slNo: expected } },
-        },
-      });
-    }
-  });
-
-  if (ops.length > 0) {
-    await Product.bulkWrite(ops);
-  }
-};
-
 export const getProducts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { company } = req.query;
@@ -38,11 +12,7 @@ export const getProducts = async (req: Request, res: Response, next: NextFunctio
       const escaped = String(company).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.company = { $regex: new RegExp(`^${escaped}$`, 'i') };
     }
-    let products = await Product.find(query).sort({ slNo: 1, createdAt: 1, _id: 1 });
-    if (!hasCompanyFilter && products.some((p, idx) => p.slNo !== idx + 1)) {
-      await resequenceProductSlNos();
-      products = await Product.find(query).sort({ slNo: 1, createdAt: 1, _id: 1 });
-    }
+    const products = await Product.find(query).sort({ slNo: 1, createdAt: 1, _id: 1 });
     res.status(200).json({ success: true, count: products.length, data: products });
   } catch (error) {
     next(error);
@@ -62,13 +32,31 @@ export const getProductById = async (req: Request, res: Response, next: NextFunc
   }
 };
 
+/**
+ * Returns the next available serial number scoped to a company (or general products if empty).
+ */
+const getNextSlNoForCompany = async (companyName: string): Promise<number> => {
+  const trimmed = (companyName || '').trim();
+  const filter: any = trimmed
+    ? { company: { $regex: new RegExp(`^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } }
+    : { $or: [{ company: '' }, { company: { $exists: false } }] };
+
+  const lastProduct = await Product.findOne(filter).sort({ slNo: -1 }).select('slNo').lean();
+  const maxSlNo = lastProduct && typeof lastProduct.slNo === 'number' ? lastProduct.slNo : 0;
+  return maxSlNo + 1;
+};
+
 export const createProduct = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    await resequenceProductSlNos();
-    const count = await Product.countDocuments();
+    const providedSlNo = Number(req.body.slNo);
+    const slNo =
+      Number.isFinite(providedSlNo) && providedSlNo > 0
+        ? providedSlNo
+        : await getNextSlNoForCompany(req.body.company || '');
+
     const product = await Product.create({
       ...req.body,
-      slNo: count + 1,
+      slNo,
     });
     res.status(201).json({ success: true, data: product });
   } catch (error) {
@@ -99,7 +87,6 @@ export const deleteProduct = async (req: Request, res: Response, next: NextFunct
       res.status(404).json({ success: false, error: 'Product not found' });
       return;
     }
-    await resequenceProductSlNos();
     res.status(200).json({ success: true, data: {} });
   } catch (error) {
     next(error);
@@ -122,13 +109,27 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
       return;
     }
 
-    await resequenceProductSlNos();
-    let currentSlNo = await Product.countDocuments();
+    const fallbackNextByCompany = new Map<string, number>();
 
-    const toInsert = validItems.map((item: any) => {
-      currentSlNo++;
-      return {
-        slNo: currentSlNo,
+    const toInsert = [];
+    for (const item of validItems) {
+      const targetCompany = (item.company || company || '').trim();
+      const companyKey = targetCompany.toLowerCase();
+
+      const parsedSlNo = Number(item.slNo);
+      let finalSlNo: number;
+      if (Number.isFinite(parsedSlNo) && parsedSlNo > 0) {
+        finalSlNo = parsedSlNo;
+      } else {
+        if (!fallbackNextByCompany.has(companyKey)) {
+          fallbackNextByCompany.set(companyKey, await getNextSlNoForCompany(targetCompany));
+        }
+        finalSlNo = fallbackNextByCompany.get(companyKey)!;
+        fallbackNextByCompany.set(companyKey, finalSlNo + 1);
+      }
+
+      toInsert.push({
+        slNo: finalSlNo,
         name: String(item.name || '').trim(),
         code: item.code ? String(item.code).trim() : '',
         category: item.category ? String(item.category).trim() : '',
@@ -137,9 +138,9 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
         ratePer: item.ratePer ? String(item.ratePer).trim() : '',
         caseContents: item.caseContents ? String(item.caseContents).trim() : '',
         caseCount: Number(item.caseCount ?? item.case ?? item.cases) || 0,
-        company: (item.company || company || '').trim(),
-      };
-    });
+        company: targetCompany,
+      });
+    }
 
     const created = await Product.insertMany(toInsert);
     res.status(201).json({ success: true, count: created.length, data: created });
