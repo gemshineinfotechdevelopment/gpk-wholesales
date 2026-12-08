@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import { Product } from '../models/Product';
 
 /**
@@ -143,6 +144,35 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
 
     const created = await Product.insertMany(toInsert);
     res.status(201).json({ success: true, count: created.length, data: created });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const bulkDeleteProducts = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const rawIds = req.body?.ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      res.status(400).json({ success: false, error: 'No product IDs provided for deletion' });
+      return;
+    }
+
+    const validIds = Array.from(
+      new Set(
+        rawIds
+          .map((id: any) => String(id || '').trim())
+          .filter((id: string) => mongoose.Types.ObjectId.isValid(id))
+      )
+    );
+
+    if (validIds.length === 0) {
+      res.status(400).json({ success: false, error: 'No valid product IDs provided for deletion' });
+      return;
+    }
+
+    const result = await Product.deleteMany({ _id: { $in: validIds } });
+    await resequenceProductSlNos();
+    res.status(200).json({ success: true, deletedCount: result.deletedCount || 0 });
   } catch (error) {
     next(error);
   }
