@@ -1,10 +1,14 @@
 import * as XLSX from 'xlsx';
 
 export interface ParsedProductRow {
+  slNo?: string;
+  category?: string;
   name: string;
   caseCount: number;
   rate: number;
   pktUnit: string;
+  ratePer?: string;
+  caseContents?: string;
   company?: string;
   isValid: boolean;
   error?: string;
@@ -19,13 +23,71 @@ const normalizeHeader = (header: string): string => {
     .replace(/[^a-z0-9]/g, '');
 };
 
+const PRODUCT_NAME_HEADERS = new Set([
+  'nameoftheproducts',
+  'nameoftheproduct',
+  'productname',
+  'product',
+  'itemname',
+  'name',
+  'particulars',
+  'particular',
+]);
+
+const KNOWN_PRODUCT_HEADERS = new Set([
+  'sno',
+  'slno',
+  'serialno',
+  'srno',
+  'category',
+  'cat',
+  'rate',
+  'price',
+  'mrp',
+  'amount',
+  'rateper',
+  'casecontentsapprox',
+  'casecontents',
+  'casecontent',
+  'case',
+  'cases',
+  'casecount',
+  'pktsunit',
+  'pktunit',
+  ...PRODUCT_NAME_HEADERS,
+]);
+
+/**
+ * Finds the header row index within the top rows of a worksheet so title/banner rows are skipped.
+ */
+const detectHeaderRowIndex = (worksheet: XLSX.WorkSheet): number => {
+  const rows: any[][] = XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    defval: '',
+    raw: false,
+  });
+
+  const scanLimit = Math.min(rows.length, 15);
+  for (let i = 0; i < scanLimit; i++) {
+    const cells = (rows[i] || []).map((c) => normalizeHeader(String(c ?? '')));
+    const hasProductNameHeader = cells.some((c) => PRODUCT_NAME_HEADERS.has(c));
+    const knownMatchCount = cells.filter((c) => KNOWN_PRODUCT_HEADERS.has(c)).length;
+    if (hasProductNameHeader || knownMatchCount >= 3) {
+      return i;
+    }
+  }
+  return 0;
+};
+
 /**
  * Parses an Excel (.xlsx, .xls) or CSV file into product rows.
  * Expected columns:
- * - Product Name (or Name, Product, Item)
- * - Case (or Cases, Case Count)
- * - Rate (or Price, Amount)
- * - Pkts/Unit (or Pkt Unit, Unit, Packets)
+ * - S.No
+ * - Category
+ * - Name of the Products (or Product Name, Name, Product, Item)
+ * - Rate (₹) (or Rate, Price, Amount)
+ * - Rate Per
+ * - Case Contents (Approx.)
  */
 export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]> => {
   return new Promise((resolve, reject) => {
@@ -42,10 +104,13 @@ export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]
         }
 
         const worksheet = workbook.Sheets[firstSheetName];
-        // Read sheet as JSON array with raw headers
+        const headerRowIndex = detectHeaderRowIndex(worksheet);
+
+        // Read sheet as JSON array starting at the detected header row
         const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, {
           defval: '',
           raw: false,
+          range: headerRowIndex,
         });
 
         if (!rawRows || rawRows.length === 0) {
@@ -55,37 +120,90 @@ export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]
 
         // Map each row to ParsedProductRow
         const parsedRows: ParsedProductRow[] = rawRows.map((row) => {
+          let slNo = '';
+          let category = '';
           let name = '';
           let caseCount = 0;
+          let hasExplicitCase = false;
           let rate = 0;
           let pktUnit = '1';
+          let hasExplicitPktUnit = false;
+          let ratePer = '';
+          let caseContents = '';
           let company = '';
 
           for (const [key, val] of Object.entries(row)) {
             const normKey = normalizeHeader(key);
             const strVal = String(val ?? '').trim();
 
-            if (normKey === 'productname' || normKey === 'product' || normKey === 'itemname' || normKey === 'name') {
+            if (normKey === 'sno' || normKey === 'slno' || normKey === 'serialno' || normKey === 'srno') {
+              slNo = strVal;
+            } else if (normKey === 'category' || normKey === 'cat' || normKey === 'group') {
+              category = strVal;
+            } else if (PRODUCT_NAME_HEADERS.has(normKey)) {
               name = strVal;
+            } else if (
+              normKey === 'rate' ||
+              normKey === 'price' ||
+              normKey === 'mrp' ||
+              normKey === 'amount' ||
+              normKey === 'rateinr' ||
+              normKey === 'raters'
+            ) {
+              const num = parseFloat(strVal.replace(/[^0-9.]/g, ''));
+              rate = isNaN(num) ? 0 : num;
+            } else if (normKey === 'rateper' || normKey === 'per') {
+              ratePer = strVal;
+            } else if (
+              normKey === 'casecontentsapprox' ||
+              normKey === 'casecontents' ||
+              normKey === 'casecontent' ||
+              normKey === 'casecontentapprox' ||
+              normKey === 'approxcasecontents'
+            ) {
+              caseContents = strVal;
             } else if (normKey === 'case' || normKey === 'cases' || normKey === 'casecount' || normKey === 'boxes') {
               const num = parseFloat(strVal);
               caseCount = isNaN(num) ? 0 : num;
-            } else if (normKey === 'rate' || normKey === 'price' || normKey === 'mrp' || normKey === 'amount') {
-              const num = parseFloat(strVal.replace(/[^0-9.]/g, ''));
-              rate = isNaN(num) ? 0 : num;
-            } else if (normKey === 'pktsunit' || normKey === 'pktunit' || normKey === 'unit' || normKey === 'packets' || normKey === 'pkts') {
+              hasExplicitCase = true;
+            } else if (
+              normKey === 'pktsunit' ||
+              normKey === 'pktunit' ||
+              normKey === 'unit' ||
+              normKey === 'packets' ||
+              normKey === 'pkts'
+            ) {
               pktUnit = strVal || '1';
+              hasExplicitPktUnit = true;
             } else if (normKey === 'company' || normKey === 'companyname') {
               company = strVal;
             }
           }
 
+          if (!hasExplicitCase && caseContents) {
+            const leadingNumMatch = caseContents.match(/^\s*(\d+(?:\.\d+)?)/);
+            if (leadingNumMatch) {
+              const num = parseFloat(leadingNumMatch[1]);
+              if (!isNaN(num)) {
+                caseCount = num;
+              }
+            }
+          }
+
+          if (!hasExplicitPktUnit && ratePer && /^\d+(?:\.\d+)?$/.test(ratePer)) {
+            pktUnit = ratePer;
+          }
+
           const isValid = name.trim().length > 0;
           return {
+            slNo,
+            category: category.trim(),
             name: name.trim(),
             caseCount,
             rate,
             pktUnit: pktUnit || '1',
+            ratePer: ratePer.trim(),
+            caseContents: caseContents.trim(),
             company: company.trim(),
             isValid,
             error: isValid ? undefined : 'Product name missing',
@@ -108,51 +226,64 @@ export const parseProductsExcel = async (file: File): Promise<ParsedProductRow[]
 
 /**
  * Downloads a sample Excel file with the expected columns:
- * Product Name, Case, Rate, Pkts/Unit
+ * S.No, Category, Name of the Products, Rate (₹), Rate Per, Case Contents (Approx.)
  */
 export const downloadSampleProductsTemplate = (): void => {
   const sampleData = [
     {
-      'Product Name': '2 1/2" KURUVI',
-      'Case': 10,
-      'Rate': 120.00,
-      'Pkts/Unit': '1',
+      'S.No': 1,
+      'Category': 'ONE SOUND CRACKERS',
+      'Name of the Products': '2 1/2" KURUVI',
+      'Rate (₹)': 120.00,
+      'Rate Per': '1 Pkt',
+      'Case Contents (Approx.)': '100 Pkts',
     },
     {
-      'Product Name': '4" LAKSHMI',
-      'Case': 5,
-      'Rate': 250.00,
-      'Pkts/Unit': '1',
+      'S.No': 2,
+      'Category': 'ONE SOUND CRACKERS',
+      'Name of the Products': '4" LAKSHMI',
+      'Rate (₹)': 250.00,
+      'Rate Per': '1 Pkt',
+      'Case Contents (Approx.)': '50 Pkts',
     },
     {
-      'Product Name': 'FLOWER POTS SPECIAL',
-      'Case': 20,
-      'Rate': 350.00,
-      'Pkts/Unit': '10',
+      'S.No': 3,
+      'Category': 'FLOWER POTS',
+      'Name of the Products': 'FLOWER POTS SPECIAL',
+      'Rate (₹)': 350.00,
+      'Rate Per': '1 Box',
+      'Case Contents (Approx.)': '20 Boxes',
     },
     {
-      'Product Name': 'CHAKKAR SPECIAL',
-      'Case': 15,
-      'Rate': 180.00,
-      'Pkts/Unit': '10',
+      'S.No': 4,
+      'Category': 'CHAKKARS',
+      'Name of the Products': 'CHAKKAR SPECIAL',
+      'Rate (₹)': 180.00,
+      'Rate Per': '1 Box',
+      'Case Contents (Approx.)': '25 Boxes',
     },
     {
-      'Product Name': '10 CM ELECTRIC SPARKLERS',
-      'Case': 30,
-      'Rate': 45.00,
-      'Pkts/Unit': '1',
+      'S.No': 5,
+      'Category': 'SPARKLERS',
+      'Name of the Products': '10 CM ELECTRIC SPARKLERS',
+      'Rate (₹)': 45.00,
+      'Rate Per': '1 Box',
+      'Case Contents (Approx.)': '100 Boxes',
     },
   ];
 
   const worksheet = XLSX.utils.json_to_sheet(sampleData);
 
-  // Set column widths
+  // Set column widths and enable filter dropdowns on header row
   worksheet['!cols'] = [
-    { wch: 30 }, // Product Name
-    { wch: 10 }, // Case
-    { wch: 12 }, // Rate
-    { wch: 14 }, // Pkts/Unit
+    { wch: 8 },  // S.No
+    { wch: 24 }, // Category
+    { wch: 32 }, // Name of the Products
+    { wch: 12 }, // Rate (₹)
+    { wch: 14 }, // Rate Per
+    { wch: 24 }, // Case Contents (Approx.)
   ];
+  worksheet['!autofilter'] = { ref: `A1:F${sampleData.length + 1}` };
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Products Template');

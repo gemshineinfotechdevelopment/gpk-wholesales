@@ -60,6 +60,8 @@ export interface ProductItem {
   caseCount?: number;
   rate?: number;
   pktUnit?: string;
+  ratePer?: string;
+  caseContents?: string;
 }
 
 export interface CompanyItem {
@@ -294,7 +296,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
       setBulkFileName(file.name);
       const rows = await parseProductsExcel(file);
       if (rows.length === 0) {
-        setBulkError('No valid product rows found in the uploaded file. Ensure headers match: Product Name, Case, Rate, Pkts/Unit');
+        setBulkError('No valid product rows found in the uploaded file. Ensure headers match: S.No, Category, Name of the Products, Rate (₹), Rate Per, Case Contents (Approx.)');
         setBulkRows([]);
       } else {
         setBulkRows(rows);
@@ -319,9 +321,12 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
       setBulkError('');
       const preparedProducts = bulkRows.map((r) => ({
         name: r.name,
+        category: r.category || '',
         caseCount: r.caseCount,
         rate: r.rate,
         pktUnit: r.pktUnit,
+        ratePer: r.ratePer || '',
+        caseContents: r.caseContents || '',
         company: resolveCompanyOptionName(r.company || bulkCompany || ''),
       }));
 
@@ -1680,7 +1685,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                 {bulkFileName ? bulkFileName : `Click to select Excel (.xlsx, .xls) or CSV file for ${bulkCompany}`}
               </Typography>
               <Typography sx={{ fontSize: '12px', color: '#64748B', mt: 0.5 }}>
-                Expected format: <b>Product Name</b>, <b>Case</b>, <b>Rate</b>, <b>Pkts/Unit</b>
+                Expected format: <b>S.No</b>, <b>Category</b>, <b>Name of the Products</b>, <b>Rate (₹)</b>, <b>Rate Per</b>, <b>Case Contents (Approx.)</b>
               </Typography>
             </Box>
 
@@ -1726,34 +1731,101 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                   <Table size="small" stickyHeader>
                     <TableHead>
                       <TableRow>
-                        <TableCell sx={{ fontWeight: 700, fontSize: '11px', width: '50px' }}>S.No</TableCell>
-                        <TableCell sx={{ fontWeight: 700, fontSize: '11px' }}>PRODUCT NAME</TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 700, fontSize: '11px', width: '80px' }}>
-                          CASE
+                        <TableCell
+                          align="center"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            width: '60px',
+                            backgroundColor: '#3B66B0',
+                            color: '#FFFFFF',
+                            borderRight: '1px solid rgba(255,255,255,0.2)',
+                          }}
+                        >
+                          S.No
                         </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 700, fontSize: '11px', width: '90px' }}>
-                          RATE (₹)
+                        <TableCell
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            backgroundColor: '#3B66B0',
+                            color: '#FFFFFF',
+                            borderRight: '1px solid rgba(255,255,255,0.2)',
+                          }}
+                        >
+                          Category
                         </TableCell>
-                        <TableCell align="center" sx={{ fontWeight: 700, fontSize: '11px', width: '90px' }}>
-                          PKTS/UNIT
+                        <TableCell
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            backgroundColor: '#3B66B0',
+                            color: '#FFFFFF',
+                            borderRight: '1px solid rgba(255,255,255,0.2)',
+                          }}
+                        >
+                          Name of the Products
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            width: '95px',
+                            backgroundColor: '#3B66B0',
+                            color: '#FFFFFF',
+                            borderRight: '1px solid rgba(255,255,255,0.2)',
+                          }}
+                        >
+                          Rate (₹)
+                        </TableCell>
+                        <TableCell
+                          align="center"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            width: '100px',
+                            backgroundColor: '#3B66B0',
+                            color: '#FFFFFF',
+                            borderRight: '1px solid rgba(255,255,255,0.2)',
+                          }}
+                        >
+                          Rate Per
+                        </TableCell>
+                        <TableCell
+                          align="center"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            width: '155px',
+                            backgroundColor: '#3B66B0',
+                            color: '#FFFFFF',
+                          }}
+                        >
+                          Case Contents (Approx.)
                         </TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
                       {bulkRows.slice(0, 100).map((row, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell sx={{ fontSize: '12px', color: '#64748B' }}>{idx + 1}</TableCell>
+                        <TableRow key={idx} sx={{ '&:nth-of-type(even)': { backgroundColor: '#F8FAFC' } }}>
+                          <TableCell align="center" sx={{ fontSize: '12px', color: '#64748B' }}>
+                            {row.slNo || idx + 1}
+                          </TableCell>
+                          <TableCell sx={{ fontSize: '12px', color: '#475569', fontWeight: 500 }}>
+                            {row.category || '-'}
+                          </TableCell>
                           <TableCell sx={{ fontSize: '12.5px', fontWeight: 600, color: '#0F172A' }}>
                             {row.name}
-                          </TableCell>
-                          <TableCell align="center" sx={{ fontSize: '12px', color: '#334155' }}>
-                            {row.caseCount || '-'}
                           </TableCell>
                           <TableCell align="right" sx={{ fontSize: '12px', fontWeight: 700, color: '#1D4ED8' }}>
                             {row.rate > 0 ? `₹ ${row.rate.toFixed(2)}` : '-'}
                           </TableCell>
-                          <TableCell align="center" sx={{ fontSize: '12px', color: '#64748B' }}>
-                            {row.pktUnit || '1'}
+                          <TableCell align="center" sx={{ fontSize: '12px', color: '#334155' }}>
+                            {row.ratePer || row.pktUnit || '-'}
+                          </TableCell>
+                          <TableCell align="center" sx={{ fontSize: '12px', color: '#334155' }}>
+                            {row.caseContents || (row.caseCount > 0 ? row.caseCount : '-')}
                           </TableCell>
                         </TableRow>
                       ))}

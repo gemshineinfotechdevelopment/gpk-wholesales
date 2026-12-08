@@ -1,4 +1,4 @@
- import type { Request, Response, NextFunction } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { CustomerOrder, type IOrderItem } from '../models/CustomerOrder';
 import { Customer } from '../models/Customer';

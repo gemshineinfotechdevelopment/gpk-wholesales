@@ -134,6 +134,8 @@ export const bulkCreateProducts = async (req: Request, res: Response, next: Next
         category: item.category ? String(item.category).trim() : '',
         rate: Number(item.rate) || 0,
         pktUnit: item.pktUnit !== undefined && item.pktUnit !== null ? String(item.pktUnit).trim() : '1',
+        ratePer: item.ratePer ? String(item.ratePer).trim() : '',
+        caseContents: item.caseContents ? String(item.caseContents).trim() : '',
         caseCount: Number(item.caseCount ?? item.case ?? item.cases) || 0,
         company: (item.company || company || '').trim(),
       };
