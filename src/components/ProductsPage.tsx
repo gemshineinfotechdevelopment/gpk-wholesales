@@ -24,6 +24,7 @@ import {
   Alert,
   Card,
   CardContent,
+  Checkbox,
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded';
@@ -86,7 +87,10 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
   if (user?.role === 'user') {
     return <CustomerOrderView user={user} />;
   }
+  return <AdminProductsPage />;
+};
 
+const AdminProductsPage: FC = () => {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [companies, setCompanies] = useState<CompanyItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,6 +105,10 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [companySearchTerm, setCompanySearchTerm] = useState('');
+
+  // Multi-select & Bulk Delete state
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Add / Edit Modal State
   const [openModal, setOpenModal] = useState(false);
@@ -325,6 +333,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
 
     try {
       await ProductsApi.delete(id);
+      setSelectedProductIds((prev) => prev.filter((itemId) => itemId !== id));
       const updatedProducts = await ProductsApi.getAll();
       setProducts(updatedProducts || []);
     } catch (err) {
@@ -332,6 +341,61 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
       alert('Error deleting product');
     }
   };
+
+  // Multi-select helpers for visible products
+  const visibleProductIds = useMemo(
+    () => currentCompanyProducts.map((p) => p._id || p.id || '').filter(Boolean),
+    [currentCompanyProducts]
+  );
+
+  const selectedVisibleIds = useMemo(() => {
+    const selectedSet = new Set(selectedProductIds);
+    return visibleProductIds.filter((id) => selectedSet.has(id));
+  }, [visibleProductIds, selectedProductIds]);
+
+  const allVisibleSelected = visibleProductIds.length > 0 && selectedVisibleIds.length === visibleProductIds.length;
+  const someVisibleSelected = selectedVisibleIds.length > 0 && !allVisibleSelected;
+
+  const handleToggleSelectProduct = (id: string) => {
+    if (!id) return;
+    setSelectedProductIds((prev) =>
+      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visibleProductIds);
+      setSelectedProductIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedProductIds((prev) => Array.from(new Set([...prev, ...visibleProductIds])));
+    }
+  };
+
+  const handleBulkDeleteSelected = async () => {
+    if (selectedVisibleIds.length === 0) return;
+    const count = selectedVisibleIds.length;
+    if (!window.confirm(`Delete ${count} selected ${count === 1 ? 'product' : 'products'}?`)) return;
+
+    try {
+      setBulkDeleting(true);
+      await ProductsApi.bulkDelete(selectedVisibleIds);
+      const deletedSet = new Set(selectedVisibleIds);
+      setSelectedProductIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      const updatedProducts = await ProductsApi.getAll();
+      setProducts(updatedProducts || []);
+    } catch (err) {
+      console.error('Failed to bulk delete products:', err);
+      alert('Error deleting selected products');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  // Clear selection whenever switching between companies / overview
+  useEffect(() => {
+    setSelectedProductIds([]);
+  }, [activeCompany, showAllProductsView]);
 
   // Open Bulk Upload modal for a specific company
   const handleOpenBulkUploadForCompany = (companyName: string) => {
@@ -1120,11 +1184,136 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
         {/* VIEW 2: INSIDE A COMPANY (Drilled-Down Products View) */}
         {/* ---------------------------------------------------- */}
         {(activeCompany || showAllProductsView) && (
-          <TableContainer>
-            <Table sx={{ width: '100%' }} aria-label="product table">
-              <TableHead>
-                <TableRow sx={{ backgroundColor: '#F8FAFC' }}>
-                  <TableCell
+          <>
+            {visibleProductIds.length > 0 && (
+              <Box
+                sx={{
+                  px: { xs: 2, sm: 3 },
+                  py: 1.1,
+                  backgroundColor: selectedVisibleIds.length > 0 ? '#FEF2F2' : '#F8FAFC',
+                  borderBottom: '1px solid #E2E8F0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 1.2,
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Checkbox
+                    size="small"
+                    checked={allVisibleSelected}
+                    indeterminate={someVisibleSelected}
+                    disabled={bulkDeleting}
+                    onChange={handleToggleSelectAll}
+                    sx={{ p: 0.4, color: '#64748B', '&.Mui-checked, &.MuiCheckbox-indeterminate': { color: '#1D4ED8' } }}
+                  />
+                  <Button
+                    size="small"
+                    variant="text"
+                    disabled={bulkDeleting}
+                    onClick={handleToggleSelectAll}
+                    sx={{
+                      textTransform: 'none',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      color: '#1E293B',
+                      minWidth: 0,
+                      px: 0.8,
+                      '&:hover': { backgroundColor: 'rgba(15, 23, 42, 0.05)' },
+                    }}
+                  >
+                    {allVisibleSelected ? 'Deselect All' : `Select All (${visibleProductIds.length})`}
+                  </Button>
+                  {selectedVisibleIds.length > 0 && (
+                    <Chip
+                      label={`${selectedVisibleIds.length} selected`}
+                      size="small"
+                      sx={{
+                        height: 22,
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        backgroundColor: '#DBEAFE',
+                        color: '#1D4ED8',
+                      }}
+                    />
+                  )}
+                </Box>
+
+                {selectedVisibleIds.length > 0 && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={bulkDeleting}
+                      onClick={() => setSelectedProductIds([])}
+                      sx={{
+                        textTransform: 'none',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#475569',
+                        borderColor: '#CBD5E1',
+                        height: '32px',
+                        '&:hover': { borderColor: '#94A3B8', backgroundColor: '#FFFFFF' },
+                      }}
+                    >
+                      Clear
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color="error"
+                      disableElevation
+                      disabled={bulkDeleting}
+                      onClick={handleBulkDeleteSelected}
+                      startIcon={
+                        bulkDeleting ? (
+                          <CircularProgress size={14} sx={{ color: '#FFFFFF' }} />
+                        ) : (
+                          <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
+                        )
+                      }
+                      sx={{
+                        textTransform: 'none',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        height: '32px',
+                        px: 1.6,
+                        borderRadius: '6px',
+                      }}
+                    >
+                      {bulkDeleting ? 'Deleting...' : `Delete Selected (${selectedVisibleIds.length})`}
+                    </Button>
+                  </Box>
+                )}
+              </Box>
+            )}
+
+            <TableContainer>
+              <Table sx={{ width: '100%' }} aria-label="product table">
+                <TableHead>
+                  <TableRow sx={{ backgroundColor: '#F8FAFC' }}>
+                    <TableCell
+                      padding="checkbox"
+                      sx={{
+                        py: 1.5,
+                        pl: { xs: 1.5, sm: 2.5 },
+                        pr: 0.5,
+                        borderBottom: '1px solid #E2E8F0',
+                        width: '48px',
+                      }}
+                    >
+                      <Checkbox
+                        size="small"
+                        checked={allVisibleSelected}
+                        indeterminate={someVisibleSelected}
+                        disabled={visibleProductIds.length === 0 || bulkDeleting}
+                        onChange={handleToggleSelectAll}
+                        slotProps={{ input: { 'aria-label': 'select all products' } }}
+                        sx={{ p: 0.4, color: '#64748B', '&.Mui-checked, &.MuiCheckbox-indeterminate': { color: '#1D4ED8' } }}
+                      />
+                    </TableCell>
+                    <TableCell
                     sx={{
                       py: 1.5,
                       px: { xs: 2, sm: 3 },
@@ -1260,14 +1449,14 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={showAllProductsView ? 9 : 8} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={showAllProductsView ? 10 : 9} align="center" sx={{ py: 6 }}>
                       <CircularProgress size={32} sx={{ color: '#1D4ED8' }} />
                     </TableCell>
                   </TableRow>
                 ) : currentCompanyProducts.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={showAllProductsView ? 9 : 8}
+                      colSpan={showAllProductsView ? 10 : 9}
                       align="center"
                       sx={{ py: 6, color: '#64748B' }}
                     >
@@ -1326,15 +1515,39 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
                 ) : (
                   currentCompanyProducts.map((product, index) => {
                     const isLast = index === currentCompanyProducts.length - 1;
+                    const prodId = product._id || product.id || '';
+                    const isSelected = Boolean(prodId && selectedProductIds.includes(prodId));
                     return (
                       <TableRow
-                        key={product._id || product.id || index}
+                        key={prodId || index}
+                        selected={isSelected}
                         sx={{
+                          backgroundColor: isSelected ? '#EFF6FF' : undefined,
                           '&:hover': {
-                            backgroundColor: '#F8FAFC',
+                            backgroundColor: isSelected ? '#DBEAFE' : '#F8FAFC',
                           },
                         }}
                       >
+                        {/* Selection Checkbox */}
+                        <TableCell
+                          padding="checkbox"
+                          sx={{
+                            py: 1.6,
+                            pl: { xs: 1.5, sm: 2.5 },
+                            pr: 0.5,
+                            borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
+                          }}
+                        >
+                          <Checkbox
+                            size="small"
+                            checked={isSelected}
+                            disabled={!prodId || bulkDeleting}
+                            onChange={() => handleToggleSelectProduct(prodId)}
+                            slotProps={{ input: { 'aria-label': `select ${product.name}` } }}
+                            sx={{ p: 0.4, color: '#64748B', '&.Mui-checked': { color: '#1D4ED8' } }}
+                          />
+                        </TableCell>
+
                         {/* S.No */}
                         <TableCell
                           sx={{
@@ -1548,6 +1761,7 @@ export const ProductsPage: FC<ProductsPageProps> = ({ user }) => {
               </TableBody>
             </Table>
           </TableContainer>
+          </>
         )}
       </Paper>
 
