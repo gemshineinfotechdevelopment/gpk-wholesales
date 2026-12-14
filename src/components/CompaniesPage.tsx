@@ -117,12 +117,19 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({
       return;
     }
 
+    const rawPhone = editFormData.phone.trim();
+    const cleanPhone = rawPhone.replace(/\D/g, '').slice(0, 10);
+    if (rawPhone && rawPhone !== 'N/A' && cleanPhone.length !== 10) {
+      alert('Phone number must be exactly 10 digits.');
+      return;
+    }
+
     try {
       setEditLoading(true);
       await CompaniesApi.update(id, {
         name: editFormData.name.trim(),
-        phone: editFormData.phone.trim(),
-        gstin: editFormData.gstin.trim() || 'N/A',
+        phone: cleanPhone,
+        gstin: editFormData.gstin.trim().toUpperCase() || 'N/A',
         address: editFormData.address.trim(),
         avatarLetter: editFormData.name.trim().charAt(0).toUpperCase(),
       });
@@ -661,8 +668,14 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({
                 size="small"
                 placeholder="e.g. 9876543210"
                 value={editFormData.phone}
-                onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                onChange={(e) =>
+                  setEditFormData({
+                    ...editFormData,
+                    phone: e.target.value.replace(/\D/g, '').slice(0, 10),
+                  })
+                }
                 slotProps={{
+                  htmlInput: { maxLength: 10, inputMode: 'numeric' },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />
@@ -676,8 +689,11 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({
                 fullWidth
                 size="small"
                 value={editFormData.gstin}
-                onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value })}
+                onChange={(e) =>
+                  setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })
+                }
                 slotProps={{
+                  htmlInput: { maxLength: 15, style: { textTransform: 'uppercase' } },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />

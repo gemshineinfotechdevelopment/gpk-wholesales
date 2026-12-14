@@ -18,10 +18,21 @@ export const getParticularNetTotal = (p: any, defaultTaxBase = 2500): number => 
 
   const prodSubtotal = (p.products || []).reduce((acc: number, item: any) => {
     const a = cleanNumber(item.amount);
-    const q = cleanNumber(item.quantity);
-    const r = cleanNumber(item.rate);
-    const u = cleanNumber(item.pktUnit || item.pktPerUnit) || 1;
-    return acc + (a > 0 ? a : q * r * u);
+    if (a > 0) return acc + a;
+    // Commented out previous fallback formula:
+    // const q = cleanNumber(item.quantity);
+    // const r = cleanNumber(item.rate);
+    // const u = cleanNumber(item.pktUnit || item.pktPerUnit) || 1;
+    // return acc + q * r * u;
+    const rawRate = cleanNumber(item.rate);
+    const ratePerMatch = String(item.ratePer || '').trim().match(/(\d+(?:\.\d+)?)/);
+    const ratePerQty = ratePerMatch ? parseFloat(ratePerMatch[1]) : 0;
+    const perPieceRate = ratePerQty > 0 ? rawRate / ratePerQty : rawRate;
+    const caseContentsMatch = String(item.caseContents || '').trim().match(/(\d+(?:\.\d+)?)/);
+    const caseContentsQty = caseContentsMatch ? parseFloat(caseContentsMatch[1]) : 0;
+    const piecesPerCase = caseContentsQty > 0 ? caseContentsQty : (cleanNumber(item.pktUnit || item.pktPerUnit) || 1);
+    const numberOfCases = cleanNumber(item.quantity);
+    return acc + perPieceRate * piecesPerCase * numberOfCases;
   }, 0);
 
   const subtotal = prodSubtotal > 0 ? prodSubtotal : cleanNumber(p.amount);

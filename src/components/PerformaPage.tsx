@@ -52,6 +52,7 @@ import { CustomersApi, ProductsApi, CompaniesApi, PerformasApi, SettingsApi, get
 import { PerformaPrintModal } from './PerformaPrintModal';
 import type { PerformaPrintData } from './PerformaPrintTemplate';
 import { sharePerformaOnWhatsApp } from '../utils/whatsappUtils';
+import { calculatePerformaLineAmount, parseNumericFromText } from '../utils/performaUtils';
 
 export type PerformaSubTab = 'Create Performa' | 'Customer Performa List';
 
@@ -64,6 +65,8 @@ interface ProductRowItem {
   productName: string;
   companyName: string;
   category: string;
+  ratePer: string;
+  caseContents: string;
   requiredCases: string;
   rate: string;
   pktUnit: string;
@@ -77,6 +80,8 @@ interface EditProductItem {
   productName: string;
   companyName: string;
   category: string;
+  ratePer?: string;
+  caseContents?: string;
   requiredCases: number | string;
   usedCases?: number;
   remainingCases?: number;
@@ -191,11 +196,14 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
   // Product Requirement Entry Line
   const [selectedProductObj, setSelectedProductObj] = useState<any | null>(null);
+  const [prodCategory, setProdCategory] = useState<string>('');
   const [productCode, setProductCode] = useState<string>('');
   const [productName, setProductName] = useState<string>('');
   const [productCompany, setProductCompany] = useState<string>('');
   const [requiredCases, setRequiredCases] = useState<string>('');
   const [rate, setRate] = useState<string>('');
+  const [ratePer, setRatePer] = useState<string>('');
+  const [caseContents, setCaseContents] = useState<string>('');
   const [pktUnit, setPktUnit] = useState<string>('1');
 
   // Product Rows
@@ -239,6 +247,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     existingCases: number;
     extraCases: number | string;
     rate: number;
+    ratePer?: string;
+    caseContents?: string;
     pktUnit: number;
     isEditModal: boolean;
     mode: 'button' | 'duplicate_detected';
@@ -251,6 +261,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     existingCases: 0,
     extraCases: '',
     rate: 0,
+    ratePer: '',
+    caseContents: '',
     pktUnit: 1,
     isEditModal: false,
     mode: 'button',
@@ -258,11 +270,14 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
   // Edit Performa: New product entry row state
   const [editNewProductObj, setEditNewProductObj] = useState<any | null>(null);
+  const [editNewCategory, setEditNewCategory] = useState<string>('');
   const [editNewProductName, setEditNewProductName] = useState<string>('');
   const [editNewProductCode, setEditNewProductCode] = useState<string>('');
   const [editNewProductCompany, setEditNewProductCompany] = useState<string>('');
   const [editNewCases, setEditNewCases] = useState<string>('');
   const [editNewRate, setEditNewRate] = useState<string>('');
+  const [editNewRatePer, setEditNewRatePer] = useState<string>('');
+  const [editNewCaseContents, setEditNewCaseContents] = useState<string>('');
   const [editNewPktUnit, setEditNewPktUnit] = useState<string>('1');
 
   // Print Modal, Page-Level Edit State & Toast
@@ -430,14 +445,18 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     });
   }, [products, productCompany]);
 
-  // When product dropdown selected, autofill code, company, rate without overwriting user entered company
+  // When product dropdown selected, autofill code, company, category, rate, ratePer, caseContents
   const handleProductSelect = (prod: any | null) => {
     setSelectedProductObj(prod);
     if (prod) {
       setProductName(prod.name || '');
       setProductCode(prod.code || prod.idCode || `#${prod.slNo || ''}`);
+      setProdCategory(prod.category || '');
       setRate(prod.rate ? String(prod.rate) : '');
-      setPktUnit(prod.pktUnit || '1');
+      setRatePer(prod.ratePer || '');
+      setCaseContents(prod.caseContents || '');
+      const parsedContents = parseNumericFromText(prod.caseContents);
+      setPktUnit(prod.pktUnit ? String(prod.pktUnit) : (parsedContents > 0 ? String(parsedContents) : '1'));
       // If product has a brand name and user hasn't typed one yet, autofill it
       const prodComp = (prod.company || prod.companyName || '').trim();
       if (prodComp && prodComp.toLowerCase() !== 'general') {
@@ -448,7 +467,10 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     } else {
       setProductName('');
       setProductCode('');
+      setProdCategory('');
       setRate('');
+      setRatePer('');
+      setCaseContents('');
       setPktUnit('1');
     }
   };
@@ -468,9 +490,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       setEditProducts((prev) =>
         prev.map((p) => {
           if (p.id !== extraQtyDialog.targetId) return p;
-          const rt = parseFloat(String(p.rate)) || 0;
-          const pkt = parseFloat(String(p.pktPerUnit)) || 1;
-          const newAllocated = (newTotalCases * rt * pkt).toFixed(2);
+          const newAllocated = calculatePerformaLineAmount(
+            p.rate,
+            p.ratePer,
+            p.caseContents,
+            newTotalCases,
+            p.pktPerUnit
+          );
           const used = p.usedCases || 0;
           return {
             ...p,
@@ -482,19 +508,26 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       );
       if (extraQtyDialog.mode === 'duplicate_detected') {
         setEditNewProductObj(null);
+        setEditNewCategory('');
         setEditNewProductName('');
         setEditNewProductCode('');
         setEditNewCases('');
         setEditNewRate('');
+        setEditNewRatePer('');
+        setEditNewCaseContents('');
         setEditNewPktUnit('1');
       }
     } else {
       setProductRows((prev) =>
         prev.map((r) => {
           if (r.id !== extraQtyDialog.targetId) return r;
-          const rt = parseFloat(String(r.rate)) || 0;
-          const pkt = parseFloat(String(r.pktUnit)) || 1;
-          const newAllocated = (newTotalCases * rt * pkt).toFixed(2);
+          const newAllocated = calculatePerformaLineAmount(
+            r.rate,
+            r.ratePer,
+            r.caseContents,
+            newTotalCases,
+            r.pktUnit
+          );
           return {
             ...r,
             requiredCases: String(newTotalCases),
@@ -504,10 +537,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       );
       if (extraQtyDialog.mode === 'duplicate_detected') {
         setSelectedProductObj(null);
+        setProdCategory('');
         setProductName('');
         setProductCode('');
         setRequiredCases('');
         setRate('');
+        setRatePer('');
+        setCaseContents('');
         setPktUnit('1');
       }
     }
@@ -542,8 +578,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       setToast({ open: true, message: 'Please enter a valid rate > 0', severity: 'error' });
       return;
     }
-    const unitsVal = parseFloat(pktUnit) || 1;
-    const allocatedAmt = (casesVal * rateVal * unitsVal).toFixed(2);
+    const parsedCaseQty = parseNumericFromText(caseContents);
+    const unitsVal = parsedCaseQty > 0 ? parsedCaseQty : (parseFloat(pktUnit) || 1);
+    const allocatedAmt = calculatePerformaLineAmount(rateVal, ratePer, caseContents, casesVal, unitsVal);
 
     const rowCompany =
       productCompany.trim() ||
@@ -565,7 +602,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       productCode: productCode.trim() || `SKU-${Date.now().toString().slice(-4)}`,
       productName: trimmedName,
       companyName: rowCompany,
-      category: selectedProductObj?.category || 'Trading',
+      category: prodCategory.trim() || selectedProductObj?.category || 'Trading',
+      ratePer: ratePer.trim(),
+      caseContents: caseContents.trim(),
       requiredCases: String(casesVal),
       rate: String(rateVal),
       pktUnit: String(unitsVal),
@@ -582,6 +621,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         existingCases: existingCasesNum,
         extraCases: casesVal,
         rate: rateVal || parseFloat(existingRow.rate) || 0,
+        ratePer: existingRow.ratePer || ratePer.trim(),
+        caseContents: existingRow.caseContents || caseContents.trim(),
         pktUnit: unitsVal,
         isEditModal: false,
         mode: 'duplicate_detected',
@@ -594,10 +635,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
     // Reset entry fields but preserve company for rapid sequential additions
     setSelectedProductObj(null);
+    setProdCategory('');
     setProductName('');
     setProductCode('');
     setRequiredCases('');
     setRate('');
+    setRatePer('');
+    setCaseContents('');
     setPktUnit('1');
   };
 
@@ -607,12 +651,18 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
   // Inline editing state for product rows in Create Performa tab
   const [inlineEditingRowId, setInlineEditingRowId] = useState<string | null>(null);
+  const [inlineEditCategory, setInlineEditCategory] = useState<string>('');
+  const [inlineEditRatePer, setInlineEditRatePer] = useState<string>('');
+  const [inlineEditCaseContents, setInlineEditCaseContents] = useState<string>('');
   const [inlineEditCases, setInlineEditCases] = useState<string>('');
   const [inlineEditRate, setInlineEditRate] = useState<string>('');
   const [inlineEditPktUnit, setInlineEditPktUnit] = useState<string>('');
 
   const handleStartInlineEdit = (row: ProductRowItem) => {
     setInlineEditingRowId(row.id);
+    setInlineEditCategory(row.category || '');
+    setInlineEditRatePer(row.ratePer || '');
+    setInlineEditCaseContents(row.caseContents || '');
     setInlineEditCases(row.requiredCases || '');
     setInlineEditRate(row.rate || '');
     setInlineEditPktUnit(row.pktUnit || '1');
@@ -620,6 +670,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
   const handleCancelInlineEdit = () => {
     setInlineEditingRowId(null);
+    setInlineEditCategory('');
+    setInlineEditRatePer('');
+    setInlineEditCaseContents('');
     setInlineEditCases('');
     setInlineEditRate('');
     setInlineEditPktUnit('');
@@ -628,7 +681,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
   const handleSaveInlineEdit = (id: string) => {
     const cVal = parseFloat(String(inlineEditCases)) || 0;
     const rVal = parseFloat(String(inlineEditRate)) || 0;
-    const pVal = parseFloat(String(inlineEditPktUnit)) || 1;
+    const parsedCaseQty = parseNumericFromText(inlineEditCaseContents);
+    const pVal = parsedCaseQty > 0 ? parsedCaseQty : (parseFloat(String(inlineEditPktUnit)) || 1);
 
     if (cVal <= 0) {
       setToast({ open: true, message: 'Please enter a valid quantity of cases > 0', severity: 'error' });
@@ -639,13 +693,22 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       return;
     }
 
-    const calculatedAllocated = (cVal * rVal * pVal).toFixed(2);
+    const calculatedAllocated = calculatePerformaLineAmount(
+      rVal,
+      inlineEditRatePer,
+      inlineEditCaseContents,
+      cVal,
+      pVal
+    );
 
     setProductRows((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r;
         return {
           ...r,
+          category: inlineEditCategory.trim() || r.category,
+          ratePer: inlineEditRatePer.trim(),
+          caseContents: inlineEditCaseContents.trim(),
           requiredCases: String(cVal),
           rate: String(rVal),
           pktUnit: String(pVal),
@@ -782,11 +845,14 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     setPacking('');
     setTax('');
     setSelectedProductObj(null);
+    setProdCategory('');
     setProductName('');
     setProductCode('');
     setProductCompany('');
     setRequiredCases('');
     setRate('');
+    setRatePer('');
+    setCaseContents('');
     setPktUnit('1');
     try {
       const nextRes = await PerformasApi.getNextNumber();
@@ -863,8 +929,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       const mappedRows: ProductRowItem[] = (data.products || []).map((p: any, idx: number) => {
         const req = parseFloat(String(p.requiredCases ?? 0)) || 0;
         const rt = parseFloat(String(p.rate ?? 0)) || 0;
+        const rp = p.ratePer || p.productSnapshot?.ratePer || '';
+        const cc = p.caseContents || p.productSnapshot?.caseContents || '';
         const pkt = parseFloat(String(p.pktPerUnit ?? 1)) || 1;
-        const alloc = p.allocatedAmount !== undefined ? Number(p.allocatedAmount) : req * rt * pkt;
+        const alloc =
+          p.allocatedAmount !== undefined
+            ? Number(p.allocatedAmount)
+            : Number(calculatePerformaLineAmount(rt, rp, cc, req, pkt));
         return {
           id: p._id || `edit-row-${idx}-${Date.now()}`,
           productId: p.productId,
@@ -872,6 +943,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
           productName: p.productSnapshot?.productName || p.productName || 'Product',
           companyName: p.productSnapshot?.companyName || p.companyName || data.companyName || '',
           category: p.productSnapshot?.category || p.category || '',
+          ratePer: rp,
+          caseContents: cc,
           requiredCases: String(req),
           rate: String(rt),
           pktUnit: String(pkt),
@@ -955,7 +1028,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
               requiredCases: parseFloat(r.requiredCases) || 0,
               usedCases: matchedOrig?.usedCases || 0,
               rate: parseFloat(r.rate) || 0,
-              pktPerUnit: parseFloat(r.pktUnit) || 1,
+              ratePer: r.ratePer || '',
+              caseContents: r.caseContents || '',
+              pktPerUnit: parseNumericFromText(r.caseContents) || parseFloat(r.pktUnit) || 1,
               allocatedAmount: parseFloat(r.allocatedAmount) || 0,
             };
           }),
@@ -1008,7 +1083,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
           },
           requiredCases: parseFloat(r.requiredCases) || 0,
           rate: parseFloat(r.rate) || 0,
-          pktPerUnit: parseFloat(r.pktUnit) || 1,
+          ratePer: r.ratePer || '',
+          caseContents: r.caseContents || '',
+          pktPerUnit: parseNumericFromText(r.caseContents) || parseFloat(r.pktUnit) || 1,
           allocatedAmount: parseFloat(r.allocatedAmount) || 0,
         })),
       };
@@ -1104,6 +1181,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         productName: p.productSnapshot?.productName || p.productName,
         companyName: p.productSnapshot?.companyName || p.companyName,
         category: p.productSnapshot?.category || p.category,
+        ratePer: p.ratePer || p.productSnapshot?.ratePer || '',
+        caseContents: p.caseContents || p.productSnapshot?.caseContents || '',
         requiredCases: p.requiredCases,
         usedCases: p.usedCases,
         remainingCases: p.remainingCases,
@@ -1158,9 +1237,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       setEditPerformaNumber(data.performaNumber || '');
       setEditCompanyName(data.companyName || data.customerSnapshot?.companyName || '');
       setEditCustomerName(data.customerSnapshot?.name || '');
-      setEditCustomerPhone(data.customerSnapshot?.phone || '');
+      setEditCustomerPhone((data.customerSnapshot?.phone || '').replace(/\D/g, '').slice(0, 10));
       setEditCustomerAddress(data.customerSnapshot?.address || '');
-      setEditCustomerGst(data.customerSnapshot?.gst || '');
+      setEditCustomerGst((data.customerSnapshot?.gst || '').toUpperCase());
       setEditDate(data.date || '');
       setEditAdvanceAmount(String(data.advanceAmount || 0));
       setEditStatus(data.status || 'ACTIVE');
@@ -1169,20 +1248,27 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       setEditPacking(data.packing !== undefined ? String(data.packing) : '');
       setEditTax(data.tax !== undefined ? String(data.tax) : '');
 
-      const loadedProducts: EditProductItem[] = (data.products || []).map((p: any, idx: number) => ({
-        id: p._id || String(idx) + '-' + Date.now(),
-        productId: p.productId,
-        productCode: p.productSnapshot?.productCode || p.productCode || '',
-        productName: p.productSnapshot?.productName || p.productName || 'Product',
-        companyName: p.productSnapshot?.companyName || p.companyName || data.companyName || '',
-        category: p.productSnapshot?.category || p.category || '',
-        requiredCases: p.requiredCases || 0,
-        usedCases: p.usedCases || 0,
-        remainingCases: p.remainingCases || p.requiredCases || 0,
-        rate: p.rate || 0,
-        pktPerUnit: p.pktPerUnit || 1,
-        allocatedAmount: p.allocatedAmount || (p.requiredCases || 0) * (p.rate || 0) * (p.pktPerUnit || 1),
-      }));
+      const loadedProducts: EditProductItem[] = (data.products || []).map((p: any, idx: number) => {
+        const rp = p.ratePer || p.productSnapshot?.ratePer || '';
+        const cc = p.caseContents || p.productSnapshot?.caseContents || '';
+        return {
+          id: p._id || String(idx) + '-' + Date.now(),
+          productId: p.productId,
+          productCode: p.productSnapshot?.productCode || p.productCode || '',
+          productName: p.productSnapshot?.productName || p.productName || 'Product',
+          companyName: p.productSnapshot?.companyName || p.companyName || data.companyName || '',
+          category: p.productSnapshot?.category || p.category || '',
+          ratePer: rp,
+          caseContents: cc,
+          requiredCases: p.requiredCases || 0,
+          usedCases: p.usedCases || 0,
+          remainingCases: p.remainingCases || p.requiredCases || 0,
+          rate: p.rate || 0,
+          pktPerUnit: p.pktPerUnit || 1,
+          allocatedAmount:
+            p.allocatedAmount ?? calculatePerformaLineAmount(p.rate, rp, cc, p.requiredCases, p.pktPerUnit || 1),
+        };
+      });
 
       setEditProducts(loadedProducts);
     } catch (err: any) {
@@ -1193,15 +1279,26 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     }
   };
 
-  const handleEditProductChange = (id: string, field: 'requiredCases' | 'rate' | 'pktPerUnit' | 'companyName' | 'productName', val: string) => {
+  const handleEditProductChange = (
+    id: string,
+    field: 'requiredCases' | 'rate' | 'pktPerUnit' | 'companyName' | 'productName' | 'category' | 'ratePer' | 'caseContents',
+    val: string
+  ) => {
     setEditProducts((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
         const updated = { ...item, [field]: val };
-        const req = parseFloat(String(updated.requiredCases)) || 0;
-        const rt = parseFloat(String(updated.rate)) || 0;
-        const pkt = parseFloat(String(updated.pktPerUnit)) || 1;
-        updated.allocatedAmount = (req * rt * pkt).toFixed(2);
+        if (field === 'caseContents') {
+          const parsedQty = parseNumericFromText(val);
+          if (parsedQty > 0) updated.pktPerUnit = parsedQty;
+        }
+        updated.allocatedAmount = calculatePerformaLineAmount(
+          updated.rate,
+          updated.ratePer,
+          updated.caseContents,
+          updated.requiredCases,
+          updated.pktPerUnit
+        );
         return updated;
       })
     );
@@ -1242,8 +1339,15 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       setToast({ open: true, message: 'Enter a valid rate > 0', severity: 'error' });
       return;
     }
-    const unitsVal = parseFloat(editNewPktUnit) || 1;
-    const allocatedAmt = (casesVal * rateVal * unitsVal).toFixed(2);
+    const parsedCaseQty = parseNumericFromText(editNewCaseContents);
+    const unitsVal = parsedCaseQty > 0 ? parsedCaseQty : (parseFloat(editNewPktUnit) || 1);
+    const allocatedAmt = calculatePerformaLineAmount(
+      rateVal,
+      editNewRatePer,
+      editNewCaseContents,
+      casesVal,
+      unitsVal
+    );
     const rowCompany = editNewProductCompany.trim() || (editCompanyName && editCompanyName.toLowerCase() !== 'general' ? editCompanyName.trim() : '') || '';
 
     const existingItem = editProducts.find(
@@ -1258,7 +1362,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       productCode: editNewProductCode.trim() || `SKU-${Date.now().toString().slice(-4)}`,
       productName: trimmed,
       companyName: rowCompany,
-      category: editNewProductObj?.category || 'Trading',
+      category: editNewCategory.trim() || editNewProductObj?.category || 'Trading',
+      ratePer: editNewRatePer.trim(),
+      caseContents: editNewCaseContents.trim(),
       requiredCases: casesVal,
       usedCases: 0,
       remainingCases: casesVal,
@@ -1277,6 +1383,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         existingCases: existingCasesNum,
         extraCases: casesVal,
         rate: rateVal || parseFloat(String(existingItem.rate)) || 0,
+        ratePer: existingItem.ratePer || editNewRatePer.trim(),
+        caseContents: existingItem.caseContents || editNewCaseContents.trim(),
         pktUnit: unitsVal,
         isEditModal: true,
         mode: 'duplicate_detected',
@@ -1287,10 +1395,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
     setEditProducts((prev) => [...prev, newItem]);
     setEditNewProductObj(null);
+    setEditNewCategory('');
     setEditNewProductName('');
     setEditNewProductCode('');
     setEditNewCases('');
     setEditNewRate('');
+    setEditNewRatePer('');
+    setEditNewCaseContents('');
     setEditNewPktUnit('1');
   };
 
@@ -1347,6 +1458,11 @@ export const PerformaPage: FC<PerformaPageProps> = ({
       setToast({ open: true, message: 'At least one product item is required', severity: 'error' });
       return;
     }
+    const cleanPhone = editCustomerPhone.replace(/\D/g, '');
+    if (cleanPhone && cleanPhone.length !== 10) {
+      setToast({ open: true, message: 'Mobile / Phone number must be exactly 10 digits', severity: 'error' });
+      return;
+    }
 
     try {
       setEditLoading(true);
@@ -1366,10 +1482,10 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         companyName: combinedCompanyName,
         customerSnapshot: {
           name: editCustomerName.trim(),
-          phone: editCustomerPhone.trim(),
+          phone: cleanPhone,
           companyName: combinedCompanyName || editCustomerName.trim(),
           address: editCustomerAddress.trim(),
-          gst: editCustomerGst.trim(),
+          gst: editCustomerGst.trim().toUpperCase(),
         },
         advanceAmount: parseFloat(String(editAdvanceAmount).replace(/,/g, '')) || 0,
         date: editDate,
@@ -1389,7 +1505,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
           requiredCases: parseFloat(String(p.requiredCases)) || 0,
           usedCases: p.usedCases || 0,
           rate: parseFloat(String(p.rate)) || 0,
-          pktPerUnit: parseFloat(String(p.pktPerUnit)) || 1,
+          ratePer: p.ratePer || '',
+          caseContents: p.caseContents || '',
+          pktPerUnit: parseNumericFromText(p.caseContents) || parseFloat(String(p.pktPerUnit)) || 1,
           allocatedAmount: parseFloat(String(p.allocatedAmount)) || 0,
         })),
       };
@@ -1978,12 +2096,32 @@ export const PerformaPage: FC<PerformaPageProps> = ({
               <Box
                 sx={{
                   display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: '2.5fr 1.2fr 1fr 0.8fr auto' },
-                  gap: 1.5,
+                  gridTemplateColumns: { xs: '1fr', md: '1.15fr 2.2fr 0.9fr 0.9fr 1.25fr 0.8fr 1.05fr auto' },
+                  gap: 1.2,
                   alignItems: 'center',
                 }}
               >
-                {/* Customer Product Required */}
+                {/* Category */}
+                <Autocomplete
+                  freeSolo
+                  disabled={!productCompany || !productCompany.trim()}
+                  options={Array.from(
+                    new Set(filteredProductsForEntry.map((p: any) => (p.category || '').trim()).filter(Boolean))
+                  )}
+                  value={prodCategory}
+                  onChange={(_e, val) => setProdCategory(val || '')}
+                  onInputChange={(_e, val) => setProdCategory(val || '')}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Category"
+                      size="small"
+                      placeholder="Category"
+                    />
+                  )}
+                />
+
+                {/* Name of the Products */}
                 <Autocomplete
                   disabled={!productCompany || !productCompany.trim()}
                   options={filteredProductsForEntry}
@@ -1996,6 +2134,11 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   onChange={(_e, val) => handleProductSelect(val)}
                   freeSolo={Boolean(productCompany && productCompany.trim())}
                   onInputChange={(_e, newInputValue) => setProductName(newInputValue)}
+                  slotProps={{
+                    paper: {
+                      sx: { minWidth: { xs: '100%', sm: 400 } },
+                    },
+                  }}
                   noOptionsText={
                     productCompany && productCompany.trim()
                       ? `No products found for "${productCompany}".`
@@ -2005,6 +2148,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     const { key, ...otherProps } = props;
                     const optName = typeof option === 'string' ? option : option.name;
                     const optCompany = typeof option === 'string' ? '' : (option.company || option.companyName);
+                    const optCategory = typeof option === 'string' ? '' : option.category;
                     const optCode = typeof option === 'string' ? '' : option.code;
 
                     return (
@@ -2028,8 +2172,15 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                             {optName}
                           </Typography>
                         </Box>
-                        {(optCompany || optCode) && (
-                          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 0.3, width: '100%', justifyContent: 'flex-start' }}>
+                        {(optCompany || optCategory || optCode) && (
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.8, alignItems: 'center', mt: 0.3, width: '100%', justifyContent: 'flex-start' }}>
+                            {optCategory && (
+                              <Chip
+                                label={optCategory}
+                                size="small"
+                                sx={{ height: '18px', fontSize: '10px', fontWeight: 600, backgroundColor: '#ECFDF5', color: '#047857' }}
+                              />
+                            )}
                             {optCompany && (
                               <Chip
                                 label={optCompany}
@@ -2050,29 +2201,18 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   renderInput={(params) => (
                     <TextField
                       {...params}
-                      label="Customer Product Required *"
+                      label="Name of the Products *"
                       size="small"
                       placeholder={
                         productCompany && productCompany.trim()
-                          ? `Select product from ${productCompany}...`
+                          ? `Name of the Products...`
                           : 'Select company above first...'
                       }
                     />
                   )}
                 />
 
-                {/* Required Cases */}
-                <TextField
-                  disabled={!productCompany || !productCompany.trim()}
-                  label="Required Cases"
-                  size="small"
-                  type="number"
-                  value={requiredCases}
-                  onChange={(e) => setRequiredCases(e.target.value)}
-                  placeholder="Enter Cases (e.g. 1)"
-                />
-
-                {/* Rate */}
+                {/* Rate (₹) */}
                 <TextField
                   disabled={!productCompany || !productCompany.trim()}
                   label="Rate (₹)"
@@ -2080,17 +2220,56 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   type="number"
                   value={rate}
                   onChange={(e) => setRate(e.target.value)}
-                  placeholder="e.g. 5000"
+                  placeholder="Rate (₹)"
                 />
 
-                {/* Pkt / Units */}
+                {/* Rate Per */}
                 <TextField
                   disabled={!productCompany || !productCompany.trim()}
-                  label="Units/Pkt"
+                  label="Rate Per"
+                  size="small"
+                  value={ratePer}
+                  onChange={(e) => setRatePer(e.target.value)}
+                  placeholder="e.g. 10 Pkts"
+                />
+
+                {/* Case Contents (Approx.) */}
+                <TextField
+                  disabled={!productCompany || !productCompany.trim()}
+                  label="Case Contents (Approx.)"
+                  size="small"
+                  value={caseContents}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCaseContents(val);
+                    const parsed = parseNumericFromText(val);
+                    if (parsed > 0) setPktUnit(String(parsed));
+                  }}
+                  placeholder="Case Contents"
+                />
+
+                {/* Cases */}
+                <TextField
+                  disabled={!productCompany || !productCompany.trim()}
+                  label="Cases"
                   size="small"
                   type="number"
-                  value={pktUnit}
-                  onChange={(e) => setPktUnit(e.target.value)}
+                  value={requiredCases}
+                  onChange={(e) => setRequiredCases(e.target.value)}
+                  placeholder="Cases"
+                />
+
+                {/* Amount (₹) - Calculated */}
+                <TextField
+                  label="Amount (₹)"
+                  size="small"
+                  value={calculatePerformaLineAmount(rate, ratePer, caseContents, requiredCases, pktUnit)}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      sx: { fontWeight: 700, color: '#0F172A', backgroundColor: '#F8FAFC' },
+                    },
+                  }}
                 />
 
                 {/* Add Button */}
@@ -2108,13 +2287,13 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     textTransform: 'none',
                     borderRadius: '8px',
                     height: '40px',
-                    px: 3,
+                    px: 2.5,
                     '&:hover': {
                       backgroundColor: '#1E40AF',
                     },
                   }}
                 >
-                   Add
+                  Add
                 </Button>
               </Box>
             </Box>
@@ -2216,67 +2395,63 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                         <Table size="small">
                           <TableHead sx={{ backgroundColor: '#FFFFFF' }}>
                             <TableRow>
-                              <TableCell sx={{ fontWeight: 800, color: '#64748B', width: '60px', textAlign: 'center', fontSize: '11px', textTransform: 'uppercase' }}>
-                                S.NO
+                              <TableCell sx={{ fontWeight: 800, color: '#64748B', fontSize: '11px', textTransform: 'uppercase' }}>
+                                CATEGORY
                               </TableCell>
                               <TableCell sx={{ fontWeight: 800, color: '#64748B', fontSize: '11px', textTransform: 'uppercase' }}>
-                                CUSTOMER PRODUCT REQUIRED
+                                NAME OF THE PRODUCTS
                               </TableCell>
-                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', color: '#64748B', width: '140px', fontSize: '11px', textTransform: 'uppercase' }}>
-                                REQUIRED CASES
-                              </TableCell>
-                              <TableCell sx={{ fontWeight: 800, textAlign: 'right', color: '#64748B', width: '110px', fontSize: '11px', textTransform: 'uppercase' }}>
+                              <TableCell sx={{ fontWeight: 800, textAlign: 'right', color: '#64748B', width: '105px', fontSize: '11px', textTransform: 'uppercase' }}>
                                 RATE (₹)
                               </TableCell>
-                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', color: '#64748B', width: '90px', fontSize: '11px', textTransform: 'uppercase' }}>
-                                UNITS/PKT
+                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', color: '#64748B', width: '105px', fontSize: '11px', textTransform: 'uppercase' }}>
+                                RATE PER
+                              </TableCell>
+                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', color: '#64748B', width: '145px', fontSize: '11px', textTransform: 'uppercase' }}>
+                                CASE CONTENTS (APPROX.)
+                              </TableCell>
+                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', color: '#64748B', width: '110px', fontSize: '11px', textTransform: 'uppercase' }}>
+                                CASES
                               </TableCell>
                               <TableCell sx={{ fontWeight: 800, textAlign: 'right', color: '#64748B', width: '130px', fontSize: '11px', textTransform: 'uppercase' }}>
                                 AMOUNT (₹)
                               </TableCell>
-                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', width: '130px', fontSize: '11px', textTransform: 'uppercase' }}>
+                              <TableCell sx={{ fontWeight: 800, textAlign: 'center', width: '110px', fontSize: '11px', textTransform: 'uppercase' }}>
                                 ACTION
                               </TableCell>
                             </TableRow>
                           </TableHead>
                           <TableBody>
-                            {items.map((row, idx) => {
+                            {items.map((row) => {
                               const isEditing = inlineEditingRowId === row.id;
-                              const editCasesNum = parseFloat(inlineEditCases) || 0;
-                              const editRateNum = parseFloat(inlineEditRate) || 0;
-                              const editPktNum = parseFloat(inlineEditPktUnit) || 1;
-                              const liveAllocated = (editCasesNum * editRateNum * editPktNum).toFixed(2);
+                              const liveAllocated = calculatePerformaLineAmount(
+                                inlineEditRate,
+                                inlineEditRatePer,
+                                inlineEditCaseContents,
+                                inlineEditCases,
+                                inlineEditPktUnit
+                              );
 
                               return (
                                 <TableRow key={row.id} hover sx={{ '&:last-child td': { borderBottom: 0 }, backgroundColor: isEditing ? '#F0F9FF' : 'inherit' }}>
-                                  <TableCell sx={{ textAlign: 'center', fontWeight: 700, color: '#64748B', fontSize: '12.5px' }}>
-                                    {idx + 1}
-                                  </TableCell>
-                                  <TableCell sx={{ fontWeight: 700, color: '#0F172A', fontSize: '13.5px' }}>
-                                    {row.productName}
-                                  </TableCell>
-                                  <TableCell sx={{ textAlign: 'center' }}>
+                                  <TableCell sx={{ fontSize: '12.5px', fontWeight: 600, color: '#475569' }}>
                                     {isEditing ? (
                                       <TextField
                                         size="small"
-                                        type="number"
-                                        autoFocus
-                                        value={inlineEditCases}
-                                        onChange={(e) => setInlineEditCases(e.target.value)}
+                                        value={inlineEditCategory}
+                                        onChange={(e) => setInlineEditCategory(e.target.value)}
                                         onKeyDown={(e) => {
                                           if (e.key === 'Enter') handleSaveInlineEdit(row.id);
                                           if (e.key === 'Escape') handleCancelInlineEdit();
                                         }}
-                                        slotProps={{
-                                          htmlInput: { min: 1, style: { textAlign: 'center', padding: '4px 6px', fontSize: '13px', fontWeight: 700, color: '#1D4ED8' } },
-                                        }}
-                                        sx={{ width: '85px', backgroundColor: '#FFFFFF' }}
+                                        sx={{ width: '110px', backgroundColor: '#FFFFFF' }}
                                       />
                                     ) : (
-                                      <Typography sx={{ fontWeight: 800, color: '#1D4ED8', fontSize: '13px' }}>
-                                        {row.requiredCases} Cases
-                                      </Typography>
+                                      row.category || '-'
                                     )}
+                                  </TableCell>
+                                  <TableCell sx={{ fontWeight: 700, color: '#0F172A', fontSize: '13.5px' }}>
+                                    {row.productName}
                                   </TableCell>
                                   <TableCell sx={{ textAlign: 'right' }}>
                                     {isEditing ? (
@@ -2304,21 +2479,63 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                                     {isEditing ? (
                                       <TextField
                                         size="small"
+                                        value={inlineEditRatePer}
+                                        onChange={(e) => setInlineEditRatePer(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') handleSaveInlineEdit(row.id);
+                                          if (e.key === 'Escape') handleCancelInlineEdit();
+                                        }}
+                                        sx={{ width: '90px', backgroundColor: '#FFFFFF' }}
+                                      />
+                                    ) : (
+                                      <Typography sx={{ color: '#64748B', fontSize: '12.5px', fontWeight: 500 }}>
+                                        {row.ratePer || '-'}
+                                      </Typography>
+                                    )}
+                                  </TableCell>
+                                  <TableCell sx={{ textAlign: 'center' }}>
+                                    {isEditing ? (
+                                      <TextField
+                                        size="small"
+                                        value={inlineEditCaseContents}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setInlineEditCaseContents(val);
+                                          const parsed = parseNumericFromText(val);
+                                          if (parsed > 0) setInlineEditPktUnit(String(parsed));
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') handleSaveInlineEdit(row.id);
+                                          if (e.key === 'Escape') handleCancelInlineEdit();
+                                        }}
+                                        sx={{ width: '115px', backgroundColor: '#FFFFFF' }}
+                                      />
+                                    ) : (
+                                      <Typography sx={{ color: '#64748B', fontSize: '12.5px', fontWeight: 500 }}>
+                                        {row.caseContents || row.pktUnit}
+                                      </Typography>
+                                    )}
+                                  </TableCell>
+                                  <TableCell sx={{ textAlign: 'center' }}>
+                                    {isEditing ? (
+                                      <TextField
+                                        size="small"
                                         type="number"
-                                        value={inlineEditPktUnit}
-                                        onChange={(e) => setInlineEditPktUnit(e.target.value)}
+                                        autoFocus
+                                        value={inlineEditCases}
+                                        onChange={(e) => setInlineEditCases(e.target.value)}
                                         onKeyDown={(e) => {
                                           if (e.key === 'Enter') handleSaveInlineEdit(row.id);
                                           if (e.key === 'Escape') handleCancelInlineEdit();
                                         }}
                                         slotProps={{
-                                          htmlInput: { min: 1, style: { textAlign: 'center', padding: '4px 6px', fontSize: '12.5px', fontWeight: 600, color: '#64748B' } },
+                                          htmlInput: { min: 1, style: { textAlign: 'center', padding: '4px 6px', fontSize: '13px', fontWeight: 700, color: '#1D4ED8' } },
                                         }}
-                                        sx={{ width: '65px', backgroundColor: '#FFFFFF' }}
+                                        sx={{ width: '80px', backgroundColor: '#FFFFFF' }}
                                       />
                                     ) : (
-                                      <Typography sx={{ color: '#64748B', fontSize: '12.5px', fontWeight: 500 }}>
-                                        {row.pktUnit}
+                                      <Typography sx={{ fontWeight: 800, color: '#1D4ED8', fontSize: '13px' }}>
+                                        {row.requiredCases}
                                       </Typography>
                                     )}
                                   </TableCell>
@@ -2361,7 +2578,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                                       </Box>
                                     ) : (
                                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.8 }}>
-                                        <Tooltip title="Edit Cases, Rate & Units/Pkt">
+                                        <Tooltip title="Edit Row">
                                           <IconButton
                                             size="small"
                                             onClick={() => handleStartInlineEdit(row)}
@@ -3426,13 +3643,15 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     label="Phone"
                     size="small"
                     value={editCustomerPhone}
-                    onChange={(e) => setEditCustomerPhone(e.target.value)}
+                    onChange={(e) => setEditCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    slotProps={{ htmlInput: { maxLength: 10, inputMode: 'numeric' } }}
                   />
                   <TextField
                     label="GST Number"
                     size="small"
                     value={editCustomerGst}
-                    onChange={(e) => setEditCustomerGst(e.target.value)}
+                    onChange={(e) => setEditCustomerGst(e.target.value.toUpperCase())}
+                    slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }}
                   />
                   <TextField
                     label="Address & Notes"
@@ -3507,8 +3726,8 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                 <Box
                   sx={{
                     display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', sm: '1.5fr 1fr 1fr 1fr 0.8fr auto' },
-                    gap: 1.5,
+                    gridTemplateColumns: { xs: '1fr', md: '1fr 1.6fr 1fr 0.8fr 0.8fr 1.1fr 0.7fr auto' },
+                    gap: 1.2,
                     alignItems: 'center',
                     backgroundColor: '#F8FAFC',
                     p: 1.5,
@@ -3517,6 +3736,14 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     mb: 2,
                   }}
                 >
+                  <TextField
+                    label="Category"
+                    size="small"
+                    value={editNewCategory}
+                    onChange={(e) => setEditNewCategory(e.target.value)}
+                    placeholder="Category"
+                  />
+
                   <Autocomplete
                     options={filteredEditModalProducts}
                     getOptionLabel={(o) => {
@@ -3529,15 +3756,20 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                       if (val) {
                         setEditNewProductName(val.name || '');
                         setEditNewProductCode(val.code || val.idCode || '');
-                        setEditNewProductCompany(val.companyName || editCompanyName || '');
+                        setEditNewCategory(val.category || '');
+                        setEditNewProductCompany(val.companyName || val.company || editCompanyName || '');
                         setEditNewRate(val.rate ? String(val.rate) : '');
-                        setEditNewPktUnit(val.pktUnit ? String(val.pktUnit) : '1');
+                        setEditNewRatePer(val.ratePer || '');
+                        setEditNewCaseContents(val.caseContents || '');
+                        const parsed = parseNumericFromText(val.caseContents);
+                        setEditNewPktUnit(val.pktUnit ? String(val.pktUnit) : (parsed > 0 ? String(parsed) : '1'));
                       }
                     }}
                     freeSolo
                     onInputChange={(_e, val) => setEditNewProductName(val || '')}
+                    slotProps={{ paper: { sx: { minWidth: { xs: '100%', sm: 380 } } } }}
                     renderInput={(params) => (
-                      <TextField {...params} label="Add Product / Extra Qty" placeholder="Select or type product..." size="small" />
+                      <TextField {...params} label="Name of the Products" placeholder="Select or type product..." size="small" />
                     )}
                   />
 
@@ -3553,15 +3785,6 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   />
 
                   <TextField
-                    label="Req Cases"
-                    type="number"
-                    size="small"
-                    value={editNewCases}
-                    onChange={(e) => setEditNewCases(e.target.value)}
-                    placeholder="e.g. 10"
-                  />
-
-                  <TextField
                     label="Rate (₹)"
                     type="number"
                     size="small"
@@ -3571,11 +3794,33 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   />
 
                   <TextField
-                    label="Pkt/Unit"
+                    label="Rate Per"
+                    size="small"
+                    value={editNewRatePer}
+                    onChange={(e) => setEditNewRatePer(e.target.value)}
+                    placeholder="e.g. 10 Pkts"
+                  />
+
+                  <TextField
+                    label="Case Contents (Approx.)"
+                    size="small"
+                    value={editNewCaseContents}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditNewCaseContents(val);
+                      const parsed = parseNumericFromText(val);
+                      if (parsed > 0) setEditNewPktUnit(String(parsed));
+                    }}
+                    placeholder="e.g. 100 Pkts"
+                  />
+
+                  <TextField
+                    label="Cases"
                     type="number"
                     size="small"
-                    value={editNewPktUnit}
-                    onChange={(e) => setEditNewPktUnit(e.target.value)}
+                    value={editNewCases}
+                    onChange={(e) => setEditNewCases(e.target.value)}
+                    placeholder="e.g. 10"
                   />
 
                   <Button
@@ -3593,18 +3838,28 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   <Table size="small">
                     <TableHead sx={{ backgroundColor: '#F8FAFC' }}>
                       <TableRow>
-                        <TableCell sx={{ fontWeight: 800 }}>Product Name & Code</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Category</TableCell>
+                        <TableCell sx={{ fontWeight: 800 }}>Name of the Products</TableCell>
                         <TableCell sx={{ fontWeight: 800 }}>Company / Brand</TableCell>
-                        <TableCell sx={{ fontWeight: 800, width: '200px' }}>Req Cases</TableCell>
-                        <TableCell sx={{ fontWeight: 800, width: '110px' }}>Rate (₹)</TableCell>
-                        <TableCell sx={{ fontWeight: 800, width: '80px' }}>Pkt/Unit</TableCell>
-                        <TableCell sx={{ fontWeight: 800, textAlign: 'right' }}>Allocated (₹)</TableCell>
+                        <TableCell sx={{ fontWeight: 800, width: '100px' }}>Rate (₹)</TableCell>
+                        <TableCell sx={{ fontWeight: 800, width: '100px' }}>Rate Per</TableCell>
+                        <TableCell sx={{ fontWeight: 800, width: '130px' }}>Case Contents (Approx.)</TableCell>
+                        <TableCell sx={{ fontWeight: 800, width: '90px' }}>Cases</TableCell>
+                        <TableCell sx={{ fontWeight: 800, textAlign: 'right' }}>Amount (₹)</TableCell>
                         <TableCell sx={{ fontWeight: 800, width: '50px', textAlign: 'center' }}>Remove</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
                       {editProducts.map((p) => (
                         <TableRow key={p.id}>
+                          <TableCell>
+                            <TextField
+                              size="small"
+                              value={p.category || ''}
+                              onChange={(e) => handleEditProductChange(p.id, 'category', e.target.value)}
+                              sx={{ maxWidth: '120px' }}
+                            />
+                          </TableCell>
                           <TableCell>
                             <Typography sx={{ fontWeight: 700, fontSize: '13px' }}>{p.productName}</Typography>
                             <Typography sx={{ fontSize: '11px', color: '#64748B' }}>{p.productCode}</Typography>
@@ -3614,16 +3869,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                               size="small"
                               value={p.companyName}
                               onChange={(e) => handleEditProductChange(p.id, 'companyName', e.target.value)}
-                              sx={{ maxWidth: '140px' }}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <TextField
-                              type="number"
-                              size="small"
-                              value={p.requiredCases}
-                              onChange={(e) => handleEditProductChange(p.id, 'requiredCases', e.target.value)}
-                              sx={{ width: '85px' }}
+                              sx={{ maxWidth: '130px' }}
                             />
                           </TableCell>
                           <TableCell>
@@ -3637,11 +3883,27 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                           </TableCell>
                           <TableCell>
                             <TextField
+                              size="small"
+                              value={p.ratePer || ''}
+                              onChange={(e) => handleEditProductChange(p.id, 'ratePer', e.target.value)}
+                              sx={{ width: '95px' }}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <TextField
+                              size="small"
+                              value={p.caseContents || ''}
+                              onChange={(e) => handleEditProductChange(p.id, 'caseContents', e.target.value)}
+                              sx={{ width: '115px' }}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <TextField
                               type="number"
                               size="small"
-                              value={p.pktPerUnit}
-                              onChange={(e) => handleEditProductChange(p.id, 'pktPerUnit', e.target.value)}
-                              sx={{ width: '65px' }}
+                              value={p.requiredCases}
+                              onChange={(e) => handleEditProductChange(p.id, 'requiredCases', e.target.value)}
+                              sx={{ width: '80px' }}
                             />
                           </TableCell>
                           <TableCell sx={{ textAlign: 'right', fontWeight: 700 }}>
@@ -3761,7 +4023,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   {extraQtyDialog.existingCases} Cases
                 </Typography>
                 <Typography sx={{ fontSize: '11.5px', color: '#64748B', fontWeight: 600 }}>
-                  @ ₹{extraQtyDialog.rate.toLocaleString('en-IN')} (Unit: {extraQtyDialog.pktUnit})
+                  @ ₹{extraQtyDialog.rate.toLocaleString('en-IN')}{extraQtyDialog.ratePer ? ` / ${extraQtyDialog.ratePer}` : ''} ({extraQtyDialog.caseContents || `Unit: ${extraQtyDialog.pktUnit}`})
                 </Typography>
               </Box>
             </Box>
@@ -3838,9 +4100,9 @@ export const PerformaPage: FC<PerformaPageProps> = ({
           {(() => {
             const extraNum = parseFloat(String(extraQtyDialog.extraCases)) || 0;
             const totalCasesNum = extraQtyDialog.existingCases + extraNum;
-            const currentAmount = extraQtyDialog.existingCases * extraQtyDialog.rate * extraQtyDialog.pktUnit;
-            const extraAmount = extraNum * extraQtyDialog.rate * extraQtyDialog.pktUnit;
-            const newTotalAmount = totalCasesNum * extraQtyDialog.rate * extraQtyDialog.pktUnit;
+            const currentAmount = Number(calculatePerformaLineAmount(extraQtyDialog.rate, extraQtyDialog.ratePer, extraQtyDialog.caseContents, extraQtyDialog.existingCases, extraQtyDialog.pktUnit));
+            const extraAmount = Number(calculatePerformaLineAmount(extraQtyDialog.rate, extraQtyDialog.ratePer, extraQtyDialog.caseContents, extraNum, extraQtyDialog.pktUnit));
+            const newTotalAmount = Number(calculatePerformaLineAmount(extraQtyDialog.rate, extraQtyDialog.ratePer, extraQtyDialog.caseContents, totalCasesNum, extraQtyDialog.pktUnit));
 
             return (
               <Paper

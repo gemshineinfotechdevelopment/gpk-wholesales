@@ -9,6 +9,26 @@ import { CustomerOrder } from '../models/CustomerOrder';
 import { Setting } from '../models/Setting';
 import { escapeRegex } from '../utils/ledgerUtils';
 
+const parseNumericToken = (raw?: string | number): number => {
+  if (raw === undefined || raw === null) return 0;
+  const match = String(raw).trim().match(/(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : 0;
+};
+
+const calculatePerformaLineAmount = (
+  rate: number,
+  ratePer: string | undefined,
+  caseContents: string | undefined,
+  reqCases: number,
+  fallbackPktUnit: number
+): number => {
+  const ratePerQty = parseNumericToken(ratePer);
+  const perPieceRate = ratePerQty > 0 ? rate / ratePerQty : rate;
+  const caseContentsQty = parseNumericToken(caseContents);
+  const piecesPerCase = caseContentsQty > 0 ? caseContentsQty : (fallbackPktUnit > 0 ? fallbackPktUnit : 1);
+  return Number((perPieceRate * piecesPerCase * reqCases).toFixed(2));
+};
+
 const getConfiguredTaxBasePerCase = async (): Promise<number> => {
   const s = await Setting.findOne().select('taxBasePerCase').lean();
   return typeof s?.taxBasePerCase === 'number' && s.taxBasePerCase >= 0 ? s.taxBasePerCase : 2500;
@@ -439,10 +459,12 @@ export const createPerforma = async (req: Request, res: Response, next: NextFunc
       const reqCases = parseFloat(item.requiredCases) || 0;
       const rate = parseFloat(item.rate) || 0;
       const pktPerUnit = parseFloat(item.pktPerUnit) || 1;
+      const ratePer = item.ratePer ? String(item.ratePer).trim() : '';
+      const caseContents = item.caseContents ? String(item.caseContents).trim() : '';
       const allocated = Number(
         (item.allocatedAmount !== undefined
           ? parseFloat(item.allocatedAmount)
-          : reqCases * rate * pktPerUnit
+          : calculatePerformaLineAmount(rate, ratePer, caseContents, reqCases, pktPerUnit)
         ).toFixed(2)
       );
 
@@ -463,6 +485,8 @@ export const createPerforma = async (req: Request, res: Response, next: NextFunc
         caseOut: 0,
         rate: rate,
         pktPerUnit: pktPerUnit,
+        ratePer,
+        caseContents,
         allocatedAmount: allocated,
         usedAmount: 0,
         remainingAmount: allocated,
@@ -647,7 +671,12 @@ export const updatePerforma = async (req: Request, res: Response, next: NextFunc
         const usedCases = parseFloat(item.usedCases) || 0;
         const rate = parseFloat(item.rate) || 0;
         const pktPerUnit = parseFloat(item.pktPerUnit) || 1;
-        const allocated = parseFloat(item.allocatedAmount) || reqCases * rate * pktPerUnit;
+        const ratePer = item.ratePer ? String(item.ratePer).trim() : '';
+        const caseContents = item.caseContents ? String(item.caseContents).trim() : '';
+        const allocated =
+          item.allocatedAmount !== undefined
+            ? parseFloat(item.allocatedAmount) || 0
+            : calculatePerformaLineAmount(rate, ratePer, caseContents, reqCases, pktPerUnit);
         const usedAmt = parseFloat(item.usedAmount) || 0;
 
         totalReq += reqCases;
@@ -667,6 +696,8 @@ export const updatePerforma = async (req: Request, res: Response, next: NextFunc
           caseOut: parseFloat(item.caseOut) || usedCases,
           rate: rate,
           pktPerUnit: pktPerUnit,
+          ratePer,
+          caseContents,
           allocatedAmount: allocated,
           usedAmount: usedAmt,
           remainingAmount: Math.max(0, allocated - usedAmt),

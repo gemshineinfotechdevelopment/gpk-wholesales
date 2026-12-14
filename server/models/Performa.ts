@@ -14,6 +14,8 @@ export interface IPerformaProductItem {
   caseOut: number;
   rate: number;
   pktPerUnit: number;
+  ratePer?: string;
+  caseContents?: string;
   allocatedAmount: number;
   usedAmount: number;
   remainingAmount: number;
@@ -78,6 +80,8 @@ const PerformaProductItemSchema: Schema = new Schema({
   caseOut: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },
   rate: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },
   pktPerUnit: { type: Number, required: true, min: 0, default: 1 },
+  ratePer: { type: String, trim: true, default: '' },
+  caseContents: { type: String, trim: true, default: '' },
   allocatedAmount: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },
   usedAmount: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },
   remainingAmount: { type: Number, required: true, min: 0, default: 0, set: (v: number) => Math.max(0, Number(v) || 0) },

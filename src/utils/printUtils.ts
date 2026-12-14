@@ -2390,32 +2390,39 @@ export const generatePerformaHtml = (performa: any): string => {
     const isEven = idx % 2 === 1;
     const prodName = item.productSnapshot?.productName || item.productName || item.particular || 'Product';
     const prodCode = item.productSnapshot?.productCode || item.productCode || '';
+    const categoryDisplay = item.productSnapshot?.category || item.category || '-';
     const compName = (item.companyName && String(item.companyName).trim()) || item.productSnapshot?.companyName || performa.companyName || '';
     const rateVal = parseFloat(String(item.rate || 0)) || 0;
+    const ratePerDisplay = item.ratePer && String(item.ratePer).trim() ? String(item.ratePer).trim() : (item.pktPerUnit || item.pktUnit ? String(item.pktPerUnit || item.pktUnit) : '-');
+    const caseContentsDisplay = item.caseContents && String(item.caseContents).trim() ? String(item.caseContents).trim() : '-';
     const allocatedVal = parseFloat(String(item.allocatedAmount || ((parseFloat(item.requiredCases) || 0) * rateVal * (parseFloat(item.pktPerUnit || item.pktUnit) || 1)))) || 0;
 
     return `
     <tr style="background-color: ${isEven ? '#F8FAFC' : '#FFFFFF'};">
-      <td style="padding: 7px 6px; text-align: center; color: #475569; border: 1px solid #CBD5E1; font-weight: 600;">${idx + 1}</td>
-      <td style="padding: 7px 10px; border: 1px solid #CBD5E1;">
+      <td style="padding: 6px 5px; text-align: center; color: #475569; border: 1px solid #CBD5E1; font-weight: 600;">${idx + 1}</td>
+      <td style="padding: 6px 6px; color: #475569; border: 1px solid #CBD5E1; font-weight: 600; font-size: 10.5px;">${categoryDisplay}</td>
+      <td style="padding: 6px 8px; border: 1px solid #CBD5E1;">
         <div style="font-weight: 700; color: #0F172A;">${prodName}</div>
-        ${prodCode ? `<div style="font-size: 10.5px; color: #64748B;">Code: ${prodCode}</div>` : ''}
+        ${prodCode ? `<div style="font-size: 10px; color: #64748B;">Code: ${prodCode}</div>` : ''}
       </td>
-      <td style="padding: 6px 8px; border: 1px solid #CBD5E1; text-align: center;">
-        <span style="display: inline-block; padding: 2.5px 8px; border-radius: 4px; background-color: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">
+      <td style="padding: 6px 6px; border: 1px solid #CBD5E1; text-align: center;">
+        <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; background-color: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-weight: 800; font-size: 10px; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap;">
           ${compName || '-'}
         </span>
       </td>
-      <td style="padding: 7px 6px; text-align: center; font-weight: 800; color: #0F172A; border: 1px solid #CBD5E1;">
-        ${item.requiredCases}
-      </td>
-      <td style="padding: 7px 8px; text-align: right; border: 1px solid #CBD5E1; color: #334155;">
+      <td style="padding: 6px 6px; text-align: right; border: 1px solid #CBD5E1; color: #334155;">
         ₹ ${formatCurrency(rateVal)}
       </td>
-      <td style="padding: 7px 6px; text-align: center; border: 1px solid #CBD5E1; color: #64748B;">
-        ${item.pktPerUnit || 1}
+      <td style="padding: 6px 5px; text-align: center; border: 1px solid #CBD5E1; color: #64748B;">
+        ${ratePerDisplay}
       </td>
-      <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #0F172A; border: 1px solid #CBD5E1;">
+      <td style="padding: 6px 5px; text-align: center; border: 1px solid #CBD5E1; color: #64748B;">
+        ${caseContentsDisplay}
+      </td>
+      <td style="padding: 6px 5px; text-align: center; font-weight: 800; color: #0F172A; border: 1px solid #CBD5E1;">
+        ${item.requiredCases}
+      </td>
+      <td style="padding: 6px 8px; text-align: right; font-weight: 800; color: #0F172A; border: 1px solid #CBD5E1;">
         ₹ ${formatCurrency(allocatedVal)}
       </td>
     </tr>
@@ -2632,17 +2639,19 @@ export const generatePerformaHtml = (performa: any): string => {
             <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11.5px; border: 1.5px solid #0F172A;">
               <thead>
                 <tr style="background-color: #0F172A;">
-                  <th style="width: 5%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10.5px;">S.No</th>
-                  <th style="width: 38%; text-align: left; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 10px; font-weight: 800; font-size: 10.5px;">Product Description</th>
-                  <th style="width: 18%; text-align: center; background-color: #1E293B; color: #FEF08A; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 10.5px;">Company</th>
-                  <th style="width: 9%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10.5px;">Total Cases</th>
-                  <th style="width: 11%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 10.5px;">Rate (₹)</th>
-                  <th style="width: 7%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10.5px;">Units</th>
-                  <th style="width: 13%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 10px; font-weight: 800; font-size: 10.5px;">Amount (₹)</th>
+                  <th style="width: 5%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10px;">S.No</th>
+                  <th style="width: 12%; text-align: left; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10px;">Category</th>
+                  <th style="width: 24%; text-align: left; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 10px;">Name of the Products</th>
+                  <th style="width: 12%; text-align: center; background-color: #1E293B; color: #FEF08A; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10px;">Company</th>
+                  <th style="width: 10%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 6px; font-weight: 800; font-size: 10px;">Rate (₹)</th>
+                  <th style="width: 8%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10px;">Rate Per</th>
+                  <th style="width: 11%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10px;">Case Contents (Approx.)</th>
+                  <th style="width: 6%; text-align: center; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 4px; font-weight: 800; font-size: 10px;">Cases</th>
+                  <th style="width: 12%; text-align: right; background-color: #0F172A; color: #FFFFFF; border: 1px solid #0F172A; padding: 7px 8px; font-weight: 800; font-size: 10px;">Amount (₹)</th>
                 </tr>
               </thead>
               <tbody>
-                ${productRowsHtml || '<tr><td colspan="7" style="text-align:center; padding:16px; color:#64748B;">No products allocated.</td></tr>'}
+                ${productRowsHtml || '<tr><td colspan="9" style="text-align:center; padding:16px; color:#64748B;">No products allocated.</td></tr>'}
               </tbody>
             </table>
 

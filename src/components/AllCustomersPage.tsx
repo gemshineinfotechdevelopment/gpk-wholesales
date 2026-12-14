@@ -224,14 +224,25 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
       return;
     }
 
+    const rawMobile = editFormData.mobile.trim();
+    const cleanMobile = rawMobile.replace(/\D/g, '').slice(0, 10);
+    if (rawMobile && rawMobile !== 'N/A' && cleanMobile.length !== 10) {
+      alert('Mobile number must be exactly 10 digits.');
+      return;
+    }
+
     try {
       setEditLoading(true);
-      const cleanTaxNumber = editFormData.taxIdNumber.trim();
+      const taxType = editFormData.taxIdType || 'GSTIN';
+      const cleanTaxNumber =
+        taxType === 'GSTIN' || taxType === 'PAN'
+          ? editFormData.taxIdNumber.trim().toUpperCase()
+          : editFormData.taxIdNumber.trim();
       await CustomersApi.update(id, {
         name: editFormData.name.trim(),
-        mobile: editFormData.mobile.trim() || 'N/A',
+        mobile: cleanMobile || 'N/A',
         gst: cleanTaxNumber || 'N/A',
-        taxIdType: editFormData.taxIdType || 'GSTIN',
+        taxIdType: taxType,
         taxIdNumber: cleanTaxNumber,
         state: editFormData.state.trim(),
         address: editFormData.address.trim(),
@@ -1712,9 +1723,16 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
               <TextField
                 fullWidth
                 size="small"
+                placeholder="10-digit mobile number"
                 value={editFormData.mobile}
-                onChange={(e) => setEditFormData({ ...editFormData, mobile: e.target.value })}
+                onChange={(e) =>
+                  setEditFormData({
+                    ...editFormData,
+                    mobile: e.target.value.replace(/\D/g, '').slice(0, 10),
+                  })
+                }
                 slotProps={{
+                  htmlInput: { maxLength: 10, inputMode: 'numeric' },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />
@@ -1728,12 +1746,17 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                 fullWidth
                 size="small"
                 value={editFormData.taxIdType}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextType = e.target.value as 'GSTIN' | 'PAN' | 'Aadhaar';
                   setEditFormData({
                     ...editFormData,
-                    taxIdType: e.target.value as 'GSTIN' | 'PAN' | 'Aadhaar',
-                  })
-                }
+                    taxIdType: nextType,
+                    taxIdNumber:
+                      nextType === 'GSTIN' || nextType === 'PAN'
+                        ? editFormData.taxIdNumber.toUpperCase()
+                        : editFormData.taxIdNumber,
+                  });
+                }}
                 sx={{ fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' }}
               >
                 {TAX_ID_TYPES.map((t) => (
@@ -1753,8 +1776,24 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
                 size="small"
                 placeholder={(TAX_ID_TYPES.find((t) => t.value === editFormData.taxIdType) || TAX_ID_TYPES[0]).placeholder}
                 value={editFormData.taxIdNumber}
-                onChange={(e) => setEditFormData({ ...editFormData, taxIdNumber: e.target.value })}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setEditFormData({
+                    ...editFormData,
+                    taxIdNumber:
+                      editFormData.taxIdType === 'GSTIN' || editFormData.taxIdType === 'PAN'
+                        ? raw.toUpperCase()
+                        : raw,
+                  });
+                }}
                 slotProps={{
+                  htmlInput: {
+                    maxLength: editFormData.taxIdType === 'GSTIN' ? 15 : editFormData.taxIdType === 'PAN' ? 10 : 14,
+                    style:
+                      editFormData.taxIdType === 'GSTIN' || editFormData.taxIdType === 'PAN'
+                        ? { textTransform: 'uppercase' }
+                        : undefined,
+                  },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />

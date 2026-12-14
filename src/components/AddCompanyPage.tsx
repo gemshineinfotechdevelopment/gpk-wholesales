@@ -58,9 +58,15 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
   const handleChange = (field: string) => (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
+    let val = e.target.value;
+    if (field === 'phone') {
+      val = val.replace(/\D/g, '').slice(0, 10);
+    } else if (field === 'gstNumber') {
+      val = val.toUpperCase();
+    }
     setFormData((prev) => ({
       ...prev,
-      [field]: e.target.value,
+      [field]: val,
     }));
   };
 
@@ -70,22 +76,29 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
       return;
     }
 
+    const cleanPhone = formData.phone.replace(/\D/g, '').slice(0, 10);
+    if (formData.phone.trim().length > 0 && cleanPhone.length !== 10) {
+      alert('Phone number must be exactly 10 digits.');
+      return;
+    }
+
     try {
       setLoading(true);
+      const cleanGstin = formData.gstNumber.trim().toUpperCase();
       if (isEditing) {
         const id = editingCompany._id || editingCompany.id;
         await CompaniesApi.update(id, {
           name: formData.companyName.trim(),
-          phone: formData.phone.trim(),
-          gstin: formData.gstNumber.trim() || 'N/A',
+          phone: cleanPhone,
+          gstin: cleanGstin || 'N/A',
           address: formData.registeredAddress.trim(),
           avatarLetter: formData.companyName.trim().charAt(0).toUpperCase(),
         });
       } else {
         await CompaniesApi.create({
           name: formData.companyName.trim(),
-          phone: formData.phone.trim(),
-          gstin: formData.gstNumber.trim() || 'N/A',
+          phone: cleanPhone,
+          gstin: cleanGstin || 'N/A',
           address: formData.registeredAddress.trim(),
           avatarLetter: formData.companyName.trim().charAt(0).toUpperCase(),
           avatarBg: '#BAE6FD',
@@ -256,6 +269,7 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
                 <InputBase
                   fullWidth
                   placeholder="e.g. 9876543210"
+                  inputProps={{ maxLength: 10, inputMode: 'numeric' }}
                   value={formData.phone}
                   onChange={handleChange('phone')}
                   sx={{
@@ -304,6 +318,7 @@ export const AddCompanyPage: FC<AddCompanyPageProps> = ({
                 <InputBase
                   fullWidth
                   placeholder="e.g. 33AADCS5678Q1Z4"
+                  inputProps={{ maxLength: 15, style: { textTransform: 'uppercase' } }}
                   value={formData.gstNumber}
                   onChange={handleChange('gstNumber')}
                   sx={{

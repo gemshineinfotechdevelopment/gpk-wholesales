@@ -97,6 +97,40 @@ interface ProductRowItem {
   companyName?: string;
 }
 
+const parseNumericFromText = (raw?: string | number): number => {
+  if (raw === undefined || raw === null) return 0;
+  const match = String(raw).trim().match(/(\d+(?:\.\d+)?)/);
+  return match ? parseFloat(match[1]) : 0;
+};
+
+/**
+ * Total Amount = Per Piece Rate * Pieces per Case * Number of Cases
+ */
+const calculateParticularLineAmount = (
+  rateVal: string | number,
+  ratePerVal: string | undefined,
+  caseContentsVal: string | undefined,
+  casesVal: string | number,
+  fallbackPktUnit?: string | number
+): string => {
+  // Commented out previous formula:
+  // const caseVal = parseFloat(String(casesVal)) || 0;
+  // const piecesPerCase = parseFloat(String(fallbackPktUnit)) || 1;
+  // const totalPieces = caseVal * (piecesPerCase > 0 ? piecesPerCase : 1);
+  // return (totalPieces * (parseFloat(String(rateVal)) || 0)).toFixed(2);
+
+  const rawRate = parseFloat(String(rateVal)) || 0;
+  const ratePerQty = parseNumericFromText(ratePerVal);
+  const perPieceRate = ratePerQty > 0 ? rawRate / ratePerQty : rawRate;
+
+  const caseContentsQty = parseNumericFromText(caseContentsVal);
+  const fallbackPieces = parseFloat(String(fallbackPktUnit)) || 1;
+  const piecesPerCase = caseContentsQty > 0 ? caseContentsQty : (fallbackPieces > 0 ? fallbackPieces : 1);
+
+  const numberOfCases = parseFloat(String(casesVal)) || 0;
+  return (perPieceRate * piecesPerCase * numberOfCases).toFixed(2);
+};
+
 interface ParticularsPageProps {
   initialCustomerName?: string;
   initialSubTab?: ParticularSubTab;
@@ -784,14 +818,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     pktUnitVal: string,
     isAdditional: boolean
   ) => {
-    const caseVal = parseFloat(qty) || 0;
-    const piecesPerCase = parseFloat(pktUnitVal) || 1;
-    const totalPieces = caseVal * (piecesPerCase > 0 ? piecesPerCase : 1);
-    const lineAmt = (totalPieces * (parseFloat(rt) || 0)).toFixed(2);
     const matchedProd = (company ? filteredProductOptions : productOptions).find(
       (p) => p.name.toLowerCase() === prodName.trim().toLowerCase()
     );
     const rowCompany = (company || matchedProd?.company || '').trim();
+    const resolvedRatePer = prodRatePer.trim() || matchedProd?.ratePer || '';
+    const resolvedCaseContents =
+      prodCaseContents.trim() || matchedProd?.caseContents || (matchedProd?.caseCount ? String(matchedProd.caseCount) : '');
+
+    // Commented out previous formula:
+    // const caseVal = parseFloat(qty) || 0;
+    // const piecesPerCase = parseFloat(pktUnitVal) || 1;
+    // const totalPieces = caseVal * (piecesPerCase > 0 ? piecesPerCase : 1);
+    // const lineAmt = (totalPieces * (parseFloat(rt) || 0)).toFixed(2);
+    const lineAmt = calculateParticularLineAmount(rt, resolvedRatePer, resolvedCaseContents, qty, pktUnitVal);
 
     const newRow: ProductRowItem = {
       id: Date.now().toString(),
@@ -801,8 +841,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
       quantity: qty,
       rate: rt,
       pktUnit: pktUnitVal && pktUnitVal !== '' ? pktUnitVal : '-',
-      ratePer: prodRatePer.trim() || matchedProd?.ratePer || '',
-      caseContents: prodCaseContents.trim() || matchedProd?.caseContents || (matchedProd?.caseCount ? String(matchedProd.caseCount) : ''),
+      ratePer: resolvedRatePer,
+      caseContents: resolvedCaseContents,
       amount: lineAmt,
       isAdditional,
       companyName: rowCompany,
@@ -833,26 +873,32 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     ratePerVal?: string,
     caseContentsVal?: string
   ) => {
-    const caseVal = parseFloat(qty) || 0;
-    const piecesPerCase = parseFloat(pktUnitVal) || 1;
-    const totalPieces = caseVal * (piecesPerCase > 0 ? piecesPerCase : 1);
-    const lineAmt = (totalPieces * (parseFloat(rt) || 0)).toFixed(2);
+    // Commented out previous formula:
+    // const caseVal = parseFloat(qty) || 0;
+    // const piecesPerCase = parseFloat(pktUnitVal) || 1;
+    // const totalPieces = caseVal * (piecesPerCase > 0 ? piecesPerCase : 1);
+    // const lineAmt = (totalPieces * (parseFloat(rt) || 0)).toFixed(2);
 
     setProductRows((prev) =>
       prev.map((row) =>
         row.id === id
-          ? {
-            ...row,
-            category: categoryVal !== undefined ? categoryVal.trim() : row.category,
-            particular: prodName.trim(),
-            quantity: qty.trim(),
-            rate: rt.trim(),
-            pktUnit: pktUnitVal.trim() !== '' ? pktUnitVal.trim() : '-',
-            ratePer: ratePerVal !== undefined ? ratePerVal.trim() : row.ratePer,
-            caseContents: caseContentsVal !== undefined ? caseContentsVal.trim() : row.caseContents,
-            amount: lineAmt,
-            isAdditional,
-          }
+          ? (() => {
+            const nextRatePer = ratePerVal !== undefined ? ratePerVal.trim() : row.ratePer;
+            const nextCaseContents = caseContentsVal !== undefined ? caseContentsVal.trim() : row.caseContents;
+            const lineAmt = calculateParticularLineAmount(rt, nextRatePer, nextCaseContents, qty, pktUnitVal);
+            return {
+              ...row,
+              category: categoryVal !== undefined ? categoryVal.trim() : row.category,
+              particular: prodName.trim(),
+              quantity: qty.trim(),
+              rate: rt.trim(),
+              pktUnit: pktUnitVal.trim() !== '' ? pktUnitVal.trim() : '-',
+              ratePer: nextRatePer,
+              caseContents: nextCaseContents,
+              amount: lineAmt,
+              isAdditional,
+            };
+          })()
           : row
       )
     );
@@ -887,12 +933,22 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     }
 
     const importedRows: ProductRowItem[] = activeProducts.map((p: any, idx: number) => {
-      const caseVal = p.remainingCases || 1;
-      const piecesPerCase = parseFloat(p.pktPerUnit) || 1;
-      const totalPieces = caseVal * piecesPerCase;
-      const lineAmt = (totalPieces * (parseFloat(p.rate) || 0)).toFixed(2);
       const rowComp = p.companyName || performaSummary?.masterPerforma?.companyName || company || '';
       const meta = findProductCatalogMeta(p.productName, rowComp);
+      const resolvedRatePer = meta?.ratePer || '';
+      const resolvedCaseContents = meta?.caseContents || (meta?.caseCount ? String(meta.caseCount) : '');
+      // Commented out previous formula:
+      // const caseVal = p.remainingCases || 1;
+      // const piecesPerCase = parseFloat(p.pktPerUnit) || 1;
+      // const totalPieces = caseVal * piecesPerCase;
+      // const lineAmt = (totalPieces * (parseFloat(p.rate) || 0)).toFixed(2);
+      const lineAmt = calculateParticularLineAmount(
+        p.rate,
+        resolvedRatePer,
+        resolvedCaseContents,
+        p.remainingCases || 1,
+        p.pktPerUnit
+      );
       return {
         id: (Date.now() + idx).toString(),
         slNo: meta?.slNo || '',
@@ -901,8 +957,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
         quantity: String(p.remainingCases),
         rate: String(p.rate),
         pktUnit: String(p.pktPerUnit || '-'),
-        ratePer: meta?.ratePer || '',
-        caseContents: meta?.caseContents || (meta?.caseCount ? String(meta.caseCount) : ''),
+        ratePer: resolvedRatePer,
+        caseContents: resolvedCaseContents,
         amount: lineAmt,
         isAdditional: false,
         companyName: rowComp,
@@ -1704,13 +1760,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setEditBillForm((prev) => {
       const updated = [...prev.products];
       const row = { ...updated[index], [field]: val };
-      if (field === 'quantity' || field === 'rate' || field === 'pktUnit') {
-        const q = parseFloat(field === 'quantity' ? val : row.quantity) || 0;
-        const r = parseFloat(field === 'rate' ? val : row.rate) || 0;
-        const pktStr = (field === 'pktUnit' ? val : row.pktUnit) || '';
-        const pNum = parseFloat(pktStr);
-        const pieces = !isNaN(pNum) && pNum > 0 ? pNum : 1;
-        row.amount = (q * pieces * r).toFixed(2);
+      if (field === 'quantity' || field === 'rate' || field === 'ratePer' || field === 'caseContents' || field === 'pktUnit') {
+        // Commented out previous formula:
+        // const q = parseFloat(field === 'quantity' ? val : row.quantity) || 0;
+        // const r = parseFloat(field === 'rate' ? val : row.rate) || 0;
+        // const pktStr = (field === 'pktUnit' ? val : row.pktUnit) || '';
+        // const pNum = parseFloat(pktStr);
+        // const pieces = !isNaN(pNum) && pNum > 0 ? pNum : 1;
+        // row.amount = (q * pieces * r).toFixed(2);
+        row.amount = calculateParticularLineAmount(
+          row.rate,
+          row.ratePer,
+          row.caseContents,
+          row.quantity,
+          row.pktUnit
+        );
       }
       updated[index] = row;
       const totalCases = updated.reduce((sum, p) => sum + (parseFloat(p.quantity) || 0), 0);
@@ -3084,7 +3148,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   placeholder="Amount"
                   value={
                     quantity && rate
-                      ? (((parseFloat(quantity) || 0) * (parseFloat(pkt) || 1)) * (parseFloat(rate) || 0)).toFixed(2)
+                      // Commented out previous formula:
+                      // ? (((parseFloat(quantity) || 0) * (parseFloat(pkt) || 1)) * (parseFloat(rate) || 0)).toFixed(2)
+                      ? calculateParticularLineAmount(rate, prodRatePer, prodCaseContents, quantity, pkt)
                       : ''
                   }
                   slotProps={{
@@ -3288,11 +3354,19 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                     productRows.map((row) => {
                       const isEditing = editingRowId === row.id;
                       const liveAmount = isEditing
-                        ? (
-                          (parseFloat(editRowData.quantity) || 0) *
-                          (parseFloat(editRowData.pktUnit) || 1) *
-                          (parseFloat(editRowData.rate) || 0)
-                        ).toFixed(2)
+                        // Commented out previous formula:
+                        // ? (
+                        //   (parseFloat(editRowData.quantity) || 0) *
+                        //   (parseFloat(editRowData.pktUnit) || 1) *
+                        //   (parseFloat(editRowData.rate) || 0)
+                        // ).toFixed(2)
+                        ? calculateParticularLineAmount(
+                          editRowData.rate,
+                          editRowData.ratePer,
+                          editRowData.caseContents,
+                          editRowData.quantity,
+                          editRowData.pktUnit
+                        )
                         : row.amount;
 
                       return (

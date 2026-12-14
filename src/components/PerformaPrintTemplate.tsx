@@ -11,6 +11,8 @@ export interface PerformaPrintProduct {
   remainingCases?: number;
   rate: number;
   pktPerUnit: number;
+  ratePer?: string;
+  caseContents?: string;
   allocatedAmount: number;
 }
 
@@ -329,45 +331,51 @@ export const PerformaPrintTemplate: React.FC<PerformaPrintTemplateProps> = ({ pe
       >
         <thead>
           <tr style={{ backgroundColor: '#0F172A', color: '#FFFFFF' }}>
-            <th style={{ padding: '8px 6px', textAlign: 'center', width: '40px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>S.No</th>
-            <th style={{ padding: '8px 10px', textAlign: 'left', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Product Description</th>
-            <th style={{ padding: '8px 8px', textAlign: 'center', width: '130px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A', backgroundColor: '#1E293B', color: '#FEF08A' }}>Company</th>
-            <th style={{ padding: '8px 6px', textAlign: 'center', width: '75px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Total Cases</th>
-            <th style={{ padding: '8px 8px', textAlign: 'right', width: '80px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Rate (₹)</th>
-            <th style={{ padding: '8px 6px', textAlign: 'center', width: '55px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Units</th>
-            <th style={{ padding: '8px 10px', textAlign: 'right', width: '105px', fontWeight: 800, fontSize: '11px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Amount (₹)</th>
+            <th style={{ padding: '8px 5px', textAlign: 'center', width: '38px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>S.No</th>
+            <th style={{ padding: '8px 6px', textAlign: 'left', width: '95px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Category</th>
+            <th style={{ padding: '8px 8px', textAlign: 'left', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Name of the Products</th>
+            <th style={{ padding: '8px 6px', textAlign: 'center', width: '95px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A', backgroundColor: '#1E293B', color: '#FEF08A' }}>Company</th>
+            <th style={{ padding: '8px 6px', textAlign: 'right', width: '74px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Rate (₹)</th>
+            <th style={{ padding: '8px 5px', textAlign: 'center', width: '68px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Rate Per</th>
+            <th style={{ padding: '8px 5px', textAlign: 'center', width: '95px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Case Contents (Approx.)</th>
+            <th style={{ padding: '8px 5px', textAlign: 'center', width: '56px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Cases</th>
+            <th style={{ padding: '8px 8px', textAlign: 'right', width: '95px', fontWeight: 800, fontSize: '10.5px', textTransform: 'uppercase', border: '1px solid #0F172A' }}>Amount (₹)</th>
           </tr>
         </thead>
         <tbody>
           {(performa.products || []).length === 0 ? (
             <tr>
-              <td colSpan={7} style={{ padding: '16px', textAlign: 'center', color: '#64748B', border: '1px solid #CBD5E1' }}>
+              <td colSpan={9} style={{ padding: '16px', textAlign: 'center', color: '#64748B', border: '1px solid #CBD5E1' }}>
                 No products allocated.
               </td>
             </tr>
           ) : (
             (performa.products || []).map((item, index) => {
               const isEven = index % 2 === 1;
+              const categoryDisplay = item.category || (item as any).productSnapshot?.category || '-';
+              const ratePerDisplay = item.ratePer && item.ratePer.trim() ? item.ratePer : (item.pktPerUnit ? String(item.pktPerUnit) : '-');
+              const caseContentsDisplay = item.caseContents && item.caseContents.trim() ? item.caseContents : '-';
               return (
                 <tr key={index} style={{ backgroundColor: isEven ? '#F8FAFC' : '#FFFFFF' }}>
-                  <td style={{ padding: '7px 6px', textAlign: 'center', color: '#475569', border: '1px solid #CBD5E1', fontWeight: 600 }}>{index + 1}</td>
-                  <td style={{ padding: '7px 10px', border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '7px 5px', textAlign: 'center', color: '#475569', border: '1px solid #CBD5E1', fontWeight: 600 }}>{index + 1}</td>
+                  <td style={{ padding: '7px 6px', color: '#475569', border: '1px solid #CBD5E1', fontWeight: 600, fontSize: '11px' }}>{categoryDisplay}</td>
+                  <td style={{ padding: '7px 8px', border: '1px solid #CBD5E1' }}>
                     <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.productName}</div>
                     {item.productCode && (
                       <div style={{ fontSize: '10.5px', color: '#64748B' }}>Code: {item.productCode}</div>
                     )}
                   </td>
-                  <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '6px 6px', textAlign: 'center', border: '1px solid #CBD5E1' }}>
                     <span
                       style={{
                         display: 'inline-block',
-                        padding: '2.5px 8px',
+                        padding: '2.5px 6px',
                         borderRadius: '4px',
                         backgroundColor: '#EFF6FF',
                         color: '#1D4ED8',
                         border: '1px solid #BFDBFE',
                         fontWeight: 800,
-                        fontSize: '11px',
+                        fontSize: '10.5px',
                         textTransform: 'uppercase',
                         letterSpacing: '0.02em',
                         whiteSpace: 'nowrap',
@@ -376,12 +384,13 @@ export const PerformaPrintTemplate: React.FC<PerformaPrintTemplateProps> = ({ pe
                       {(item.companyName && item.companyName.trim()) || (item as any).productSnapshot?.companyName || performa.companyName || '-'}
                     </span>
                   </td>
-                  <td style={{ padding: '7px 6px', textAlign: 'center', fontWeight: 800, color: '#0F172A', border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '7px 6px', textAlign: 'right', border: '1px solid #CBD5E1', color: '#334155' }}>₹ {formatCurrency(item.rate)}</td>
+                  <td style={{ padding: '7px 5px', textAlign: 'center', border: '1px solid #CBD5E1', color: '#64748B' }}>{ratePerDisplay}</td>
+                  <td style={{ padding: '7px 5px', textAlign: 'center', border: '1px solid #CBD5E1', color: '#64748B' }}>{caseContentsDisplay}</td>
+                  <td style={{ padding: '7px 5px', textAlign: 'center', fontWeight: 800, color: '#0F172A', border: '1px solid #CBD5E1' }}>
                     {item.requiredCases}
                   </td>
-                  <td style={{ padding: '7px 8px', textAlign: 'right', border: '1px solid #CBD5E1', color: '#334155' }}>₹ {formatCurrency(item.rate)}</td>
-                  <td style={{ padding: '7px 6px', textAlign: 'center', border: '1px solid #CBD5E1', color: '#64748B' }}>{item.pktPerUnit || 1}</td>
-                  <td style={{ padding: '7px 10px', textAlign: 'right', fontWeight: 800, color: '#0F172A', border: '1px solid #CBD5E1' }}>
+                  <td style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 800, color: '#0F172A', border: '1px solid #CBD5E1' }}>
                     ₹ {formatCurrency(item.allocatedAmount)}
                   </td>
                 </tr>

@@ -71,9 +71,15 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
   const handleChange = (field: string) => (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
+    let val = e.target.value;
+    if (field === 'mobileNumber') {
+      val = val.replace(/\D/g, '').slice(0, 10);
+    } else if (field === 'taxIdNumber' && (formData.taxIdType === 'GSTIN' || formData.taxIdType === 'PAN')) {
+      val = val.toUpperCase();
+    }
     setFormData((prev) => ({
       ...prev,
-      [field]: e.target.value,
+      [field]: val,
     }));
   };
 
@@ -83,22 +89,24 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
       return;
     }
 
-    const rawMobile = formData.mobileNumber.replace(/\D/g, '');
-    const cleanMobile = rawMobile.length > 10 ? rawMobile.slice(-10) : rawMobile;
-    if (!isEditing && (!cleanMobile || cleanMobile.length < 10)) {
+    const cleanMobile = formData.mobileNumber.replace(/\D/g, '').slice(0, 10);
+    if (!isEditing && cleanMobile.length !== 10) {
       alert('Please enter a valid 10-digit mobile number for customer registration.');
       return;
     }
-    if (isEditing && rawMobile.length > 0 && cleanMobile.length < 10) {
-      alert('Please enter a valid 10-digit mobile number.');
+    if (isEditing && formData.mobileNumber.trim().length > 0 && cleanMobile.length !== 10) {
+      alert('Mobile number must be exactly 10 digits.');
       return;
     }
 
     try {
       setLoading(true);
 
-      const cleanTaxNumber = formData.taxIdNumber.trim();
       const taxType = formData.taxIdType || 'GSTIN';
+      const cleanTaxNumber =
+        taxType === 'GSTIN' || taxType === 'PAN'
+          ? formData.taxIdNumber.trim().toUpperCase()
+          : formData.taxIdNumber.trim();
 
       if (isEditing) {
         const id = editingCustomer._id || editingCustomer.id;
@@ -282,6 +290,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                 <InputBase
                   fullWidth
                   placeholder="Enter 10-digit mobile number"
+                  inputProps={{ maxLength: 10, inputMode: 'numeric' }}
                   value={formData.mobileNumber}
                   onChange={handleChange('mobileNumber')}
                   sx={{
@@ -332,12 +341,17 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   variant="standard"
                   disableUnderline
                   value={formData.taxIdType}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextType = e.target.value as 'GSTIN' | 'PAN' | 'Aadhaar';
                     setFormData((prev) => ({
                       ...prev,
-                      taxIdType: e.target.value as 'GSTIN' | 'PAN' | 'Aadhaar',
-                    }))
-                  }
+                      taxIdType: nextType,
+                      taxIdNumber:
+                        nextType === 'GSTIN' || nextType === 'PAN'
+                          ? prev.taxIdNumber.toUpperCase()
+                          : prev.taxIdNumber,
+                    }));
+                  }}
                   sx={{
                     fontSize: '13.5px',
                     fontWeight: 600,
@@ -390,6 +404,13 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                 <InputBase
                   fullWidth
                   placeholder={currentTaxType.placeholder}
+                  inputProps={{
+                    maxLength: formData.taxIdType === 'GSTIN' ? 15 : formData.taxIdType === 'PAN' ? 10 : 14,
+                    style:
+                      formData.taxIdType === 'GSTIN' || formData.taxIdType === 'PAN'
+                        ? { textTransform: 'uppercase' }
+                        : undefined,
+                  }}
                   value={formData.taxIdNumber}
                   onChange={handleChange('taxIdNumber')}
                   sx={{
