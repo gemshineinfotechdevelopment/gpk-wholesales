@@ -34,3 +34,22 @@ export const calculatePerformaLineAmount = (
   const numberOfCases = parseFloat(String(casesVal ?? '')) || 0;
   return (perPieceRate * piecesPerCase * numberOfCases).toFixed(2);
 };
+
+/**
+ * Moves cursor focus back to the product input element by its Autocomplete id after a row is added.
+ */
+export const focusProductInput = (inputId: string) => {
+  requestAnimationFrame(() => {
+    (document.getElementById(inputId) as HTMLInputElement | null)?.focus();
+  });
+};
+
+/**
+ * Creates a key-down handler that invokes `onSubmit` when the user presses Enter.
+ */
+export const onEnterKey = (onSubmit: () => void) => (e: { key: string; preventDefault: () => void }) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    onSubmit();
+  }
+};

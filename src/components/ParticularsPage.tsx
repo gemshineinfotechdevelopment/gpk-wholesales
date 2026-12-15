@@ -66,6 +66,7 @@ import {
 } from '../utils/whatsappUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
+import { focusProductInput, onEnterKey } from '../utils/performaUtils';
 
 export type ParticularSubTab =
   | 'Select Customer'
@@ -859,6 +860,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
     setPkt('');
     setProdRatePer('');
     setProdCaseContents('');
+    focusProductInput('particular-product-input');
   };
 
   // Helper to save edited row to state
@@ -2858,6 +2860,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   placeholder="Category"
                   value={prodCategory}
                   onChange={(e) => setProdCategory(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       height: '36px',
@@ -2876,6 +2879,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   Name of the Products
                 </Typography>
                 <Autocomplete
+                  id="particular-product-input"
                   size="small"
                   autoHighlight
                   fullWidth
@@ -3049,6 +3053,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   type="number"
                   value={rate}
                   onChange={(e) => setRate(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       height: '36px',
@@ -3078,6 +3083,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                       setPkt(nextVal.trim());
                     }
                   }}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       height: '36px',
@@ -3101,6 +3107,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   placeholder="Case Contents"
                   value={prodCaseContents}
                   onChange={(e) => setProdCaseContents(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       height: '36px',
@@ -3125,6 +3132,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({
                   type="number"
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       height: '36px',

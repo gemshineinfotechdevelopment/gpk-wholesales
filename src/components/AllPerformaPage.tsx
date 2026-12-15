@@ -52,7 +52,7 @@ import { PerformaPrintModal } from './PerformaPrintModal';
 import { SuperadminOrdersModal } from './SuperadminOrdersModal';
 import type { PerformaPrintData } from './PerformaPrintTemplate';
 import { sharePerformaOnWhatsApp, shareAllPerformasOnWhatsApp } from '../utils/whatsappUtils';
-import { calculatePerformaLineAmount, parseNumericFromText } from '../utils/performaUtils';
+import { calculatePerformaLineAmount, focusProductInput, onEnterKey, parseNumericFromText } from '../utils/performaUtils';
 
 // Helper to determine if a performa date is within the last 3 days compared to current system date
 const isWithinLast3Days = (dateStr?: string, createdAt?: string | Date): boolean => {
@@ -584,6 +584,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
       setNewRowRatePer('');
       setNewRowCaseContents('');
       setNewRowPktUnit('1');
+      focusProductInput('all-performa-edit-product-input');
     }
 
     setToast({
@@ -677,6 +678,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
     setNewRowRatePer('');
     setNewRowCaseContents('');
     setNewRowPktUnit('1');
+    focusProductInput('all-performa-edit-product-input');
   };
 
   // Edit Aggregates
@@ -2215,10 +2217,12 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                     size="small"
                     value={newRowCategory}
                     onChange={(e) => setNewRowCategory(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="Category"
                   />
 
                   <Autocomplete
+                    id="all-performa-edit-product-input"
                     options={filteredEditModalProducts}
                     getOptionLabel={(o) => {
                       if (typeof o === 'string') return o;
@@ -2265,6 +2269,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                     size="small"
                     value={newRowRate}
                     onChange={(e) => setNewRowRate(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 120"
                   />
 
@@ -2273,6 +2278,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                     size="small"
                     value={newRowRatePer}
                     onChange={(e) => setNewRowRatePer(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 10 Pkts"
                   />
 
@@ -2286,6 +2292,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                       const parsed = parseNumericFromText(val);
                       if (parsed > 0) setNewRowPktUnit(String(parsed));
                     }}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 100 Pkts"
                   />
 
@@ -2295,6 +2302,7 @@ export const AllPerformaPage: FC<AllPerformaPageProps> = ({
                     size="small"
                     value={newRowCases}
                     onChange={(e) => setNewRowCases(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 50"
                   />
 

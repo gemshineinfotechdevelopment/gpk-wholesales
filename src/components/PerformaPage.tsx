@@ -52,7 +52,7 @@ import { CustomersApi, ProductsApi, CompaniesApi, PerformasApi, SettingsApi, get
 import { PerformaPrintModal } from './PerformaPrintModal';
 import type { PerformaPrintData } from './PerformaPrintTemplate';
 import { sharePerformaOnWhatsApp } from '../utils/whatsappUtils';
-import { calculatePerformaLineAmount, parseNumericFromText } from '../utils/performaUtils';
+import { calculatePerformaLineAmount, focusProductInput, onEnterKey, parseNumericFromText } from '../utils/performaUtils';
 
 export type PerformaSubTab = 'Create Performa' | 'Customer Performa List';
 
@@ -516,6 +516,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         setEditNewRatePer('');
         setEditNewCaseContents('');
         setEditNewPktUnit('1');
+        focusProductInput('performa-edit-product-input');
       }
     } else {
       setProductRows((prev) =>
@@ -545,6 +546,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
         setRatePer('');
         setCaseContents('');
         setPktUnit('1');
+        focusProductInput('performa-product-input');
       }
     }
 
@@ -643,6 +645,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     setRatePer('');
     setCaseContents('');
     setPktUnit('1');
+    focusProductInput('performa-product-input');
   };
 
   const handleRemoveProductRow = (id: string) => {
@@ -1403,6 +1406,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
     setEditNewRatePer('');
     setEditNewCaseContents('');
     setEditNewPktUnit('1');
+    focusProductInput('performa-edit-product-input');
   };
 
   const editTotalCases = useMemo(() => {
@@ -2123,6 +2127,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
 
                 {/* Name of the Products */}
                 <Autocomplete
+                  id="performa-product-input"
                   disabled={!productCompany || !productCompany.trim()}
                   options={filteredProductsForEntry}
                   getOptionLabel={(option) => {
@@ -2220,6 +2225,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   type="number"
                   value={rate}
                   onChange={(e) => setRate(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   placeholder="Rate (₹)"
                 />
 
@@ -2230,6 +2236,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   size="small"
                   value={ratePer}
                   onChange={(e) => setRatePer(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   placeholder="e.g. 10 Pkts"
                 />
 
@@ -2245,6 +2252,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     const parsed = parseNumericFromText(val);
                     if (parsed > 0) setPktUnit(String(parsed));
                   }}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   placeholder="Case Contents"
                 />
 
@@ -2256,6 +2264,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                   type="number"
                   value={requiredCases}
                   onChange={(e) => setRequiredCases(e.target.value)}
+                  onKeyDown={onEnterKey(handleAddProductRow)}
                   placeholder="Cases"
                 />
 
@@ -3741,10 +3750,12 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     size="small"
                     value={editNewCategory}
                     onChange={(e) => setEditNewCategory(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="Category"
                   />
 
                   <Autocomplete
+                    id="performa-edit-product-input"
                     options={filteredEditModalProducts}
                     getOptionLabel={(o) => {
                       if (typeof o === 'string') return o;
@@ -3790,6 +3801,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     size="small"
                     value={editNewRate}
                     onChange={(e) => setEditNewRate(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 5000"
                   />
 
@@ -3798,6 +3810,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     size="small"
                     value={editNewRatePer}
                     onChange={(e) => setEditNewRatePer(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 10 Pkts"
                   />
 
@@ -3811,6 +3824,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                       const parsed = parseNumericFromText(val);
                       if (parsed > 0) setEditNewPktUnit(String(parsed));
                     }}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 100 Pkts"
                   />
 
@@ -3820,6 +3834,7 @@ export const PerformaPage: FC<PerformaPageProps> = ({
                     size="small"
                     value={editNewCases}
                     onChange={(e) => setEditNewCases(e.target.value)}
+                    onKeyDown={onEnterKey(handleAddProductToEditList)}
                     placeholder="e.g. 10"
                   />
 
