@@ -28,7 +28,7 @@ const CustomerSchema: Schema = new Schema(
     avatarColor: { type: String, default: '#1D4ED8' },
     address: { type: String, trim: true, default: '' },
     state: { type: String, trim: true, default: '' },
-    mobile: { type: String, required: true, trim: true },
+    mobile: { type: String, default: 'N/A', trim: true },
     gst: { type: String, default: 'N/A', trim: true },
     taxIdType: { type: String, trim: true, default: 'GSTIN' },
     taxIdNumber: { type: String, trim: true, default: '' },

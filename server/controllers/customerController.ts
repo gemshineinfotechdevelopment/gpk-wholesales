@@ -256,32 +256,32 @@ export const createCustomer = async (req: Request, res: Response, next: NextFunc
       return;
     }
 
-    if (!mobile || !String(mobile).trim() || String(mobile).trim() === 'N/A') {
-      res.status(400).json({ success: false, error: 'Mobile number is mandatory for customer registration' });
-      return;
-    }
+    const hasMobile = Boolean(mobile && String(mobile).trim() && String(mobile).trim() !== 'N/A');
+    let cleanMobile = '';
 
-    const rawMobile = String(mobile).replace(/\D/g, '');
-    const cleanMobile = rawMobile.length > 10 ? rawMobile.slice(-10) : rawMobile;
-    if (cleanMobile.length < 10) {
-      res.status(400).json({ success: false, error: 'Please enter a valid 10-digit mobile number' });
-      return;
-    }
+    if (hasMobile) {
+      const rawMobile = String(mobile).replace(/\D/g, '');
+      cleanMobile = rawMobile.length > 10 ? rawMobile.slice(-10) : rawMobile;
+      if (cleanMobile.length < 10) {
+        res.status(400).json({ success: false, error: 'Please enter a valid 10-digit mobile number' });
+        return;
+      }
 
-    // Check if customer with this mobile number already exists
-    const existingCustomer = await Customer.findOne({
-      $or: [
-        { mobile: cleanMobile },
-        { mobile: String(mobile).trim() },
-        { mobile: { $regex: new RegExp(`${cleanMobile}$`) } },
-      ],
-    });
-    if (existingCustomer) {
-      res.status(400).json({
-        success: false,
-        error: `A customer with mobile number "${cleanMobile}" already exists (${existingCustomer.name}).`,
+      // Check if customer with this mobile number already exists
+      const existingCustomer = await Customer.findOne({
+        $or: [
+          { mobile: cleanMobile },
+          { mobile: String(mobile).trim() },
+          { mobile: { $regex: new RegExp(`${cleanMobile}$`) } },
+        ],
       });
-      return;
+      if (existingCustomer) {
+        res.status(400).json({
+          success: false,
+          error: `A customer with mobile number "${cleanMobile}" already exists (${existingCustomer.name}).`,
+        });
+        return;
+      }
     }
 
     const finalIdCode = await getNextCustomerIdCode(idCode);
@@ -292,37 +292,39 @@ export const createCustomer = async (req: Request, res: Response, next: NextFunc
 
     const customer = await Customer.create({
       name: String(name).trim(),
-      mobile: cleanMobile,
+      mobile: cleanMobile || 'N/A',
       address: String(address || '').trim(),
       state: state ? String(state).trim() : '',
       gst: finalTaxNumber || 'N/A',
       taxIdType: finalTaxType,
       taxIdNumber: finalTaxNumber,
       idCode: finalIdCode,
-      isLoginEnabled: isLoginEnabled !== undefined ? Boolean(isLoginEnabled) : true,
-      loginPassword: hashPassword(initialPassword),
+      isLoginEnabled: cleanMobile ? (isLoginEnabled !== undefined ? Boolean(isLoginEnabled) : true) : false,
+      loginPassword: cleanMobile ? hashPassword(initialPassword) : undefined,
     });
 
-    // Also sync in Admin collection for instant customer portal login (without overwriting admin/superadmin accounts)
-    try {
-      const { Admin } = await import('../models/Admin');
-      const existingAdmin = await Admin.findOne({ username: cleanMobile });
-      if (!existingAdmin || existingAdmin.role === 'user') {
-        await Admin.findOneAndUpdate(
-          { username: cleanMobile },
-          {
-            username: cleanMobile,
-            password: hashPassword(initialPassword),
-            role: 'user',
-            customerName: customer.name,
-            customerId: String(customer._id),
-            mobile: cleanMobile,
-          },
-          { upsert: true, new: true }
-        );
+    // Also sync in Admin collection for instant customer portal login (only if mobile number is provided)
+    if (cleanMobile) {
+      try {
+        const { Admin } = await import('../models/Admin');
+        const existingAdmin = await Admin.findOne({ username: cleanMobile });
+        if (!existingAdmin || existingAdmin.role === 'user') {
+          await Admin.findOneAndUpdate(
+            { username: cleanMobile },
+            {
+              username: cleanMobile,
+              password: hashPassword(initialPassword),
+              role: 'user',
+              customerName: customer.name,
+              customerId: String(customer._id),
+              mobile: cleanMobile,
+            },
+            { upsert: true, new: true }
+          );
+        }
+      } catch (adminErr) {
+        console.warn('Admin account sync notice (customer record created):', adminErr);
       }
-    } catch (adminErr) {
-      console.warn('Admin account sync notice (customer record created):', adminErr);
     }
 
     res.status(201).json({ success: true, data: customer });

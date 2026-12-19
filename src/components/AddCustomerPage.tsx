@@ -90,11 +90,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
     }
 
     const cleanMobile = formData.mobileNumber.replace(/\D/g, '').slice(0, 10);
-    if (!isEditing && cleanMobile.length !== 10) {
-      alert('Please enter a valid 10-digit mobile number for customer registration.');
-      return;
-    }
-    if (isEditing && formData.mobileNumber.trim().length > 0 && cleanMobile.length !== 10) {
+    if (formData.mobileNumber.trim().length > 0 && cleanMobile.length !== 10) {
       alert('Mobile number must be exactly 10 digits.');
       return;
     }
@@ -123,7 +119,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
       } else {
         await CustomersApi.create({
           name: formData.fullName.trim(),
-          mobile: cleanMobile,
+          mobile: cleanMobile || 'N/A',
           gst: cleanTaxNumber || 'N/A',
           taxIdType: taxType,
           taxIdNumber: cleanTaxNumber,
@@ -132,8 +128,8 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
           avatarLetter: formData.fullName.trim().charAt(0).toUpperCase(),
           avatarBg: '#BAE6FD',
           avatarColor: '#1D4ED8',
-          isLoginEnabled: true,
-          password: cleanMobile, // Initial password is their registered phone number
+          isLoginEnabled: Boolean(cleanMobile),
+          password: cleanMobile || undefined, // Initial password is their registered phone number
         });
       }
       if (onSubmitSuccess) {
@@ -268,7 +264,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   letterSpacing: '-0.01em',
                 }}
               >
-                Mobile Number *
+                Mobile Number
               </Typography>
               <Box
                 sx={{
@@ -289,7 +285,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
               >
                 <InputBase
                   fullWidth
-                  placeholder="Enter 10-digit mobile number"
+                  placeholder="Enter 10-digit mobile number (optional)"
                   inputProps={{ maxLength: 10, inputMode: 'numeric' }}
                   value={formData.mobileNumber}
                   onChange={handleChange('mobileNumber')}
